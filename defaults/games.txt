@@ -1,0 +1,25 @@
+# Daftar game: profil performa aktif saat salah satu terlihat di layar
+com.mobile.legends
+com.dts.freefireth
+com.dts.freefiremax
+com.tencent.ig
+com.pubg.imobile
+com.pubg.krmobile
+com.vng.pubgmobile
+com.garena.game.codm
+com.activision.callofduty.shooter
+com.miHoYo.GenshinImpact
+com.HoYoverse.hkrpgoversea
+com.HoYoverse.Nap
+com.levelinfinite.sgameGlobal
+com.riotgames.league.wildrift
+com.supercell.clashofclans
+com.supercell.clashroyale
+com.supercell.brawlstars
+com.roblox.client
+com.mojang.minecraftpe
+com.ea.gp.fifamobile
+jp.konami.pesam
+com.netease.newspike
+com.kurogame.wutheringwaves.global
+com.proximabeta.mf.uamo
