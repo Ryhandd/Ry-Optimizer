@@ -4,7 +4,7 @@
 
 MODID=ry_optimizer
 [ -z "$MODDIR" ] && MODDIR=/data/adb/modules/$MODID
-DATA=/data/adb/$MODID
+DATA=${RY_DATA:-/data/adb/$MODID}   # RY_DATA hanya untuk pengujian
 STATE=$DATA/state
 CONF=$DATA/config.conf
 WL=$DATA/whitelist.txt
@@ -12,7 +12,7 @@ GAMES=$DATA/games.txt
 LOG=$DATA/ryopt.log
 FROZEN=$STATE/frozen
 
-export PATH=/system/bin:/system/xbin:/vendor/bin:/product/bin:$PATH
+export PATH=${RY_PATH:+$RY_PATH:}/system/bin:/system/xbin:/vendor/bin:/product/bin:$PATH
 
 # Busybox dari Magisk / KernelSU / KSU Next / APatch (cadangan untuk awk)
 BB=""
@@ -56,10 +56,44 @@ valid_pkg() {
   return 0
 }
 
+# pid_is <pid> <nama-script>: pid hidup DAN memang menjalankan script kita.
+# (File pid ada di /data, jadi setelah reboot nomornya bisa dipakai proses lain.)
+pid_is() {
+  [ -n "$1" ] && [ -r "/proc/$1/cmdline" ] || return 1
+  case "$(tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null)" in
+    *"$2"*) return 0 ;;
+  esac
+  return 1
+}
+
 daemon_pid() {
   p=$(cat "$STATE/daemon.pid" 2>/dev/null)
-  [ -n "$p" ] && kill -0 "$p" 2>/dev/null && { echo "$p"; return 0; }
+  pid_is "$p" daemon.sh && { echo "$p"; return 0; }
   return 1
+}
+
+watchdog_pid() {
+  p=$(cat "$STATE/watchdog.pid" 2>/dev/null)
+  pid_is "$p" watchdog.sh && { echo "$p"; return 0; }
+  return 1
+}
+
+# Pindahkan proses ke cgroup root. Kalau daemon dijalankan dari WebUI,
+# ia ikut cgroup aplikasi root manager dan ikut dibunuh Android saat
+# aplikasi itu ditutup. Di cgroup root ia aman.
+to_root_cgroup() {
+  for f in /sys/fs/cgroup/cgroup.procs /dev/cpuctl/cgroup.procs /dev/cpuset/cgroup.procs /dev/stune/cgroup.procs /acct/cgroup.procs; do
+    [ -f "$f" ] && echo "$1" > "$f" 2>/dev/null
+  done
+}
+
+# Jalankan script terlepas dari pemanggil (sesi & cgroup sendiri)
+spawn() {
+  if command -v setsid >/dev/null 2>&1; then
+    setsid sh "$@" </dev/null >/dev/null 2>&1 &
+  else
+    nohup sh "$@" </dev/null >/dev/null 2>&1 &
+  fi
 }
 
 mem_avail_kb() { $AWK '/^MemAvailable:/{print $2; exit}' /proc/meminfo; }
@@ -69,20 +103,23 @@ data_free_kb() { df -k /data 2>/dev/null | tail -n 1 | $AWK '{print $(NF-2)}'; }
 # Paket yang sedang terlihat di layar (semua display: split screen,
 # jendela mengambang/freeform, PiP, layar lipat, overlay, keyboard).
 visible_pkgs() {
-  out=$(dumpsys window visible 2>/dev/null | $AWK '
-    index($0, "Window{") {
-      s = substr($0, index($0, "Window{"))
-      if (match(s, /u[0-9]+ [A-Za-z0-9_.]+[\/}]/)) {
-        s = substr(s, RSTART, RLENGTH); sub(/^u[0-9]+ /, "", s); sub(/.$/, "", s)
-        if (index(s, ".")) print s
-      }
-    }' | sort -u)
-  if [ -z "$out" ]; then
-    out=$(dumpsys window 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' | $AWK '
+  {
+    dumpsys window visible 2>/dev/null | $AWK '
+      index($0, "Window{") {
+        s = substr($0, index($0, "Window{"))
+        if (match(s, /u[0-9]+ [A-Za-z0-9_.]+[\/}]/)) {
+          s = substr(s, RSTART, RLENGTH); sub(/^u[0-9]+ /, "", s); sub(/.$/, "", s)
+          if (index(s, ".")) print s
+        }
+      }'
+    # Sumber kedua (tetap dipakai walau sumber pertama berhasil): activity yang
+    # sedang resumed di setiap display/jendela. Melindungi aplikasi yang dipakai
+    # kalau format dumpsys window berbeda di ROM tertentu.
+    dumpsys activity activities 2>/dev/null | grep -E 'ResumedActivity|mCurrentFocus|mFocusedApp' | $AWK '
       { if (match($0, /u[0-9]+ [A-Za-z0-9_.]+[\/}]/)) {
-          s = substr($0, RSTART, RLENGTH); sub(/^u[0-9]+ /, "", s); sub(/.$/, "", s); print s } }' | sort -u)
-  fi
-  echo "$out"
+          s = substr($0, RSTART, RLENGTH); sub(/^u[0-9]+ /, "", s); sub(/.$/, "", s)
+          if (index(s, ".")) print s } }'
+  } | sort -u
 }
 
 # Daftar aplikasi pengguna: "paket uid"
@@ -226,7 +263,7 @@ thaw_hard() {
     [ "$u" -ge 10000 ] 2>/dev/null && [ "$(cat "$f" 2>/dev/null)" = 1 ] && echo 0 > "$f" 2>/dev/null
   done
   [ -s "$STATE/pkgs" ] || refresh_pkgs force
-  ps -A -o PID,NAME 2>/dev/null | $AWK 'NR==FNR{t[$1]=1; next} { b=$2; sub(/:.*/, "", b); if (b in t) print $1 }' "$STATE/pkgs" - |
+  ps -A -o PID,NAME 2>/dev/null | $AWK 'FILENAME==ARGV[1]{t[$1]=1; next} { b=$2; sub(/:.*/, "", b); if (b in t) print $1 }' "$STATE/pkgs" - |
     while read -r pid; do
       kill -CONT "$pid" 2>/dev/null
       [ "$1" = full ] && cmd activity unfreeze --sticky "$pid" >/dev/null 2>&1

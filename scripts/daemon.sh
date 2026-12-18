@@ -8,21 +8,43 @@ MODDIR=${0%/*}; MODDIR=${MODDIR%/scripts}
 
 daemon_pid >/dev/null && exit 0
 echo $$ > "$STATE/daemon.pid"
+rm -f "$STATE/stopped"
+to_root_cgroup $$
+
+# Error shell dicatat, jangan dibuang (untuk diagnosa lewat "Lihat log")
+ERR=$STATE/daemon.err
+[ -f "$ERR" ] && [ "$(wc -c < "$ERR" 2>/dev/null)" -gt 65536 ] && : > "$ERR"
+exec 2>>"$ERR"
+echo "--- $(date '+%m-%d %H:%M:%S') daemon start pid $$" >&2
 
 FIFO=$STATE/ev.fifo
-rm -f "$FIFO"; mkfifo "$FIFO" || { log "Gagal membuat FIFO"; exit 1; }
-exec 3<>"$FIFO"
+USE_FIFO=1
+rm -f "$FIFO"
+if mkfifo "$FIFO" 2>/dev/null || mknod "$FIFO" p 2>/dev/null; then
+  exec 3<>"$FIFO" || USE_FIFO=0
+else
+  USE_FIFO=0
+fi
+[ $USE_FIFO = 0 ] && log "FIFO tidak tersedia, pakai mode polling"
 
 LC=""; TK=""; GAME_PKG=""; KERN_ON=0
 
+# Sisa ticker/logcat dari daemon sebelumnya (kalau dulu mati paksa)
+p=$(cat "$STATE/ticker.pid" 2>/dev/null); pid_is "$p" daemon.sh && kill "$p" 2>/dev/null
+p=$(cat "$STATE/logcat.pid" 2>/dev/null); pid_is "$p" logcat && kill "$p" 2>/dev/null
+
 start_ticker() {
+  [ $USE_FIFO = 1 ] || return 0
   [ -n "$TK" ] && kill "$TK" 2>/dev/null
-  ( while :; do echo T; sleep "$TICK"; done ) >&3 2>/dev/null &
+  # $$ di subshell = pid daemon; ticker berhenti sendiri kalau daemon mati
+  ( while kill -0 $$ 2>/dev/null; do echo T || exit 0; sleep "$TICK"; done ) >&3 2>/dev/null &
   TK=$!
   echo "$TK" > "$STATE/ticker.pid"
 }
 
 start_events() {
+  [ $USE_FIFO = 1 ] || return 0
+  [ -n "$LC" ] && kill "$LC" 2>/dev/null
   logcat -b events -T 1 -s wm_set_resumed_activity am_set_resumed_activity wm_task_to_front wm_focused_root_task am_focused_stack >&3 2>/dev/null &
   LC=$!
   echo "$LC" > "$STATE/logcat.pid"
@@ -34,11 +56,13 @@ cleanup() {
   thaw_all
   [ -n "$GAME_PKG" ] && game_off
   kernel_restore
-  rm -f "$STATE/daemon.pid" "$STATE/ticker.pid" "$STATE/logcat.pid" "$FIFO" "$STATE/game"
+  rm -f "$STATE/ticker.pid" "$STATE/logcat.pid" "$FIFO" "$STATE/game"
+  [ "$(cat "$STATE/daemon.pid" 2>/dev/null)" = "$$" ] && rm -f "$STATE/daemon.pid"
   set_desc "Berhenti"
   log "Daemon berhenti"
 }
-trap 'cleanup; exit 0' TERM INT HUP
+trap 'cleanup; exit 0' TERM INT
+trap '' HUP PIPE
 
 DESC_LAST=""
 set_desc() {
@@ -73,8 +97,27 @@ n=0
 start_events
 start_ticker
 
-while read -r line <&3; do
+# Baca event berikutnya. Kalau FIFO bermasalah, jangan mati: turun ke polling.
+next_event() {
+  if [ $USE_FIFO = 1 ]; then
+    read -r line <&3 && return 0
+    log "FIFO error, beralih ke mode polling"
+    USE_FIFO=0
+    [ -n "$LC" ] && kill "$LC" 2>/dev/null
+    [ -n "$TK" ] && kill "$TK" 2>/dev/null
+  fi
+  sleep "$TICK"
+  line=T
+}
+
+while :; do
+  next_event
   [ "$line" = T ] && n=$((n + 1))
+
+  # Event logcat / ticker mati (misal dibunuh modul lain): hidupkan lagi
+  if [ $USE_FIFO = 1 ] && [ "$line" = T ] && [ $((n % 3)) -eq 0 ]; then
+    { [ -n "$LC" ] && kill -0 "$LC" 2>/dev/null; } || start_events
+  fi
 
   if [ -f "$MODDIR/disable" ] || [ -f "$MODDIR/remove" ]; then
     cleanup; exit 0

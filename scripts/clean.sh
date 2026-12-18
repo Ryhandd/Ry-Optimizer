@@ -11,20 +11,21 @@ QUIET=$2
 
 # Jangan biarkan dua pembersihan jalan bersamaan
 LOCK=$STATE/clean.lock
-if [ -f "$LOCK" ] && kill -0 "$(cat "$LOCK" 2>/dev/null)" 2>/dev/null; then
+if [ -f "$LOCK" ] && pid_is "$(cat "$LOCK" 2>/dev/null)" clean.sh; then
   echo '{"ok":false,"error":"Pembersihan lain sedang berjalan"}'
   exit 0
 fi
 echo $$ > "$LOCK"
 trap 'rm -f "$LOCK"' EXIT
 
-VIS=$(visible_pkgs)
-in_vis() { echo "$VIS" | grep -qx "$1"; }
+# Daftar terlihat dibuat satu string agar pengecekan tanpa proses baru (cepat)
+VIS=" $(visible_pkgs | tr '\n' ' ') "
+in_vis() { case "$VIS" in *" $1 "*) return 0 ;; esac; return 1; }
 
 hist() { echo "$(date +%s) $1 $2" >> "$STATE/history"; tail -n 50 "$STATE/history" > "$STATE/history.tmp" && mv -f "$STATE/history.tmp" "$STATE/history"; }
 
 clean_ram() {
-  before=$(mem_avail_kb)
+  before=$(mem_avail_kb); before=${before:-0}
   [ -s "$STATE/pkgs" ] || refresh_pkgs force
   # Hentikan proses latar aplikasi pengguna (bukan yang terlihat / dikecualikan / dilindungi)
   killed=0
@@ -40,10 +41,10 @@ clean_ram() {
   done
   # Kernel: buang page cache/dentry/inode, lalu padatkan memori
   sync
-  echo 3 > /proc/sys/vm/drop_caches 2>/dev/null
-  echo 1 > /proc/sys/vm/compact_memory 2>/dev/null
+  { echo 3 > /proc/sys/vm/drop_caches; } 2>/dev/null
+  { echo 1 > /proc/sys/vm/compact_memory; } 2>/dev/null
   sleep 1
-  after=$(mem_avail_kb)
+  after=$(mem_avail_kb); after=${after:-0}
   freed=$((after - before)); [ $freed -lt 0 ] && freed=0
   hist ram "$freed"
   [ "$QUIET" = quiet ] || log "Clear RAM: $killed app dihentikan, +$((freed / 1024)) MB"
@@ -56,11 +57,13 @@ wipe() { # hapus isi folder, bukan foldernya
 }
 
 clean_cache() {
-  before=$(data_free_kb)
+  before=$(data_free_kb); before=${before:-0}
   # 1. API sistem: minta Android membuang semua cache aplikasi
   cmd package trim-caches 999999999999999 >/dev/null 2>&1
   # 2. ART: hapus artefak dexopt yang sudah tidak terpakai (Android 14+, aman)
   cmd package art cleanup >/dev/null 2>&1
+
+  RUNP=" $(ps -A -o NAME 2>/dev/null | sed 's/:.*//' | sort -u | tr '\n' ' ') "
 
   # 3. Cache internal & device-protected setiap aplikasi, semua user
   for d in /data/user/*/* /data/user_de/*/*; do
@@ -68,6 +71,8 @@ clean_cache() {
     p=${d##*/}
     in_vis "$p" && continue
     wipe "$d/cache"
+    # code_cache & cache WebView sedang dipakai aplikasi yang hidup: lewati agar tidak crash
+    case "$RUNP" in *" $p "*) continue ;; esac
     wipe "$d/code_cache"
     wipe "$d/app_webview/Cache"
     wipe "$d/app_webview/Default/Cache"
@@ -104,7 +109,7 @@ clean_cache() {
   logcat -b all -c >/dev/null 2>&1
 
   sync
-  after=$(data_free_kb)
+  after=$(data_free_kb); after=${after:-0}
   freed=$((after - before)); [ $freed -lt 0 ] && freed=0
   hist cache "$freed"
   [ "$QUIET" = quiet ] || log "Clear cache: +$((freed / 1024)) MB"

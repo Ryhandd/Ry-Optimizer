@@ -26,7 +26,7 @@ tzone() {
 
 live() {
   mem=$($AWK '/^(MemTotal|MemAvailable|SwapTotal|SwapFree|Cached|Buffers):/ { k=$1; sub(":", "", k); printf "\"%s\":%s,", k, $2 }' /proc/meminfo)
-  cpu=$(head -n 1 /proc/stat | $AWK '{ printf "[%s,%s,%s,%s,%s,%s,%s,%s]", $2,$3,$4,$5,$6,$7,$8,($9==""?0:$9) }')
+  cpu=$(head -n 1 /proc/stat | $AWK '{ printf "[%d,%d,%d,%d,%d,%d,%d,%d]", $2,$3,$4,$5,$6,$7,$8,$9 }')
   fr=""
   for c in /sys/devices/system/cpu/cpu[0-9]*; do
     f=$(rd "$c/cpufreq/scaling_cur_freq"); fr="$fr${fr:+,}${f:-0}"
@@ -39,16 +39,17 @@ live() {
   [ -z "$gpu" ] && [ -f /sys/kernel/gpu/gpu_busy ] && gpu=$(rd /sys/kernel/gpu/gpu_busy | tr -dc '0-9')
   frz=$($AWK '{print $1}' "$FROZEN" | sort -u | $AWK '{ printf "%s\"%s\"", (NR>1?",":""), $1 }')
   fpids=$(wc -l < "$FROZEN" 2>/dev/null)
-  vis=$($AWK 'NR==FNR{t[$1]=1; next} ($1 in t){ printf "%s\"%s\"", (c++?",":""), $1 }' "$STATE/pkgs" "$STATE/vis")
+  vis=$($AWK 'FILENAME==ARGV[1]{t[$1]=1; next} ($1 in t){ printf "%s\"%s\"", (c++?",":""), $1 }' "$STATE/pkgs" "$STATE/vis")
   game=$(rd "$STATE/game")
   dp=0; daemon_pid >/dev/null && dp=1
+  st=0; [ -f "$STATE/stopped" ] && st=1
   up=$($AWK '{printf "%d", $1}' /proc/uptime)
   la=$($AWK '{print $1}' /proc/loadavg)
   tot=$($AWK '$2=="ram"{r+=$3} $2=="cache"{c+=$3} END{printf "{\"ram\":%d,\"cache\":%d}", r, c}' "$STATE/history" 2>/dev/null)
   [ -z "$tot" ] && tot='{"ram":0,"cache":0}'
   load_conf
-  printf '{"daemon":%s,"enabled":%s,"mode":"%s","method":"%s","mem":{%s"_":0},"cpu":%s,"freq":[%s],"temp":%s,"bat":{"cap":%s,"temp":%s,"status":"%s","cur":%s,"volt":%s},"gpu":%s,"frozen":[%s],"frozenPids":%s,"visible":[%s],"game":"%s","uptime":%s,"load":"%s","totals":%s}\n' \
-    "$dp" "${ENABLED:-0}" "$FREEZE_MODE" "$(rd "$STATE/method")" "$mem" "$cpu" "$fr" "${ct:-0}" \
+  printf '{"daemon":%s,"stopped":%s,"enabled":%s,"mode":"%s","method":"%s","mem":{%s"_":0},"cpu":%s,"freq":[%s],"temp":%s,"bat":{"cap":%s,"temp":%s,"status":"%s","cur":%s,"volt":%s},"gpu":%s,"frozen":[%s],"frozenPids":%s,"visible":[%s],"game":"%s","uptime":%s,"load":"%s","totals":%s}\n' \
+    "$dp" "$st" "${ENABLED:-0}" "$FREEZE_MODE" "$(rd "$STATE/method")" "$mem" "$cpu" "$fr" "${ct:-0}" \
     "${bc:-0}" "${bt:-0}" "$(json_str "$bs")" "${bi:-0}" "${bv:-0}" "${gpu:-null}" \
     "$frz" "${fpids:-0}" "$vis" "$(json_str "$game")" "$up" "$la" "$tot"
 }

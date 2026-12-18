@@ -494,3 +494,16 @@ body.is-game .tabbar button::before { background: var(--volt-dim); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Tombol jalankan daemon (muncul saat daemon mati) */
+.hero-start {
+  display: flex; align-items: center; justify-content: center; gap: var(--s2);
+  width: 100%; min-height: 48px; margin-top: var(--s4); border: 0; border-radius: var(--r-md);
+  font: inherit; font-weight: 700; font-size: 15px; cursor: pointer;
+  transition: transform var(--t-fast), filter var(--t-fast);
+}
+.hero-start[hidden] { display: none; }
+.hero-start:active { transform: scale(.97); }
+.hero-start.is-busy { pointer-events: none; filter: saturate(.4) brightness(.85); }
+.hero-start.is-busy .ic { animation: spin 1s linear infinite; }
+.btn.is-busy { pointer-events: none; opacity: .6; }

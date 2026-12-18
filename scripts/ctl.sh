@@ -9,20 +9,40 @@ KEYS=" ENABLED FREEZE_MODE FREEZE_METHOD GRACE TICK PROTECT_MEDIA PROTECT_FGS TH
 
 poke() { # bangunkan daemon sekarang
   touch "$STATE/reload"
-  [ -p "$STATE/ev.fifo" ] && daemon_pid >/dev/null && { echo E > "$STATE/ev.fifo"; } 2>/dev/null &
+  if [ -p "$STATE/ev.fifo" ] && daemon_pid >/dev/null; then
+    ( echo E > "$STATE/ev.fifo" ) </dev/null >/dev/null 2>&1 &
+  fi
+}
+
+# Jalankan daemon (+ watchdog) dan tunggu sampai benar-benar hidup
+start_daemon() {
+  rm -f "$STATE/stopped"
+  watchdog_pid >/dev/null || spawn "$MODDIR/scripts/watchdog.sh"
+  daemon_pid >/dev/null && return 0
+  spawn "$MODDIR/scripts/daemon.sh"
+  i=0
+  while [ $i -lt 25 ]; do
+    daemon_pid >/dev/null && return 0
+    sleep 0.2; i=$((i + 1))
+  done
+  return 1
 }
 
 start() {
-  daemon_pid >/dev/null && { echo '{"ok":true,"msg":"sudah berjalan"}'; return; }
-  if command -v setsid >/dev/null 2>&1; then
-    setsid sh "$MODDIR/scripts/daemon.sh" </dev/null >/dev/null 2>&1 &
-  else
-    nohup sh "$MODDIR/scripts/daemon.sh" </dev/null >/dev/null 2>&1 &
+  if daemon_pid >/dev/null; then
+    watchdog_pid >/dev/null || spawn "$MODDIR/scripts/watchdog.sh"
+    rm -f "$STATE/stopped"
+    echo '{"ok":true,"msg":"sudah berjalan"}'; return
   fi
-  echo '{"ok":true,"msg":"daemon dimulai"}'
+  if start_daemon; then echo '{"ok":true,"msg":"daemon berjalan"}'
+  else
+    e=$(tail -n 3 "$STATE/daemon.err" 2>/dev/null | tr '\n' ' ')
+    echo "{\"ok\":false,\"error\":\"Daemon gagal start. $(json_str "$e")\"}"
+  fi
 }
 
 stop() {
+  touch "$STATE/stopped"   # watchdog tidak menyalakan ulang
   pid=$(daemon_pid)
   if [ -n "$pid" ]; then
     kill "$pid" 2>/dev/null
@@ -30,9 +50,8 @@ stop() {
     while kill -0 "$pid" 2>/dev/null && [ $i -lt 30 ]; do sleep 0.2; i=$((i + 1)); done
     kill -9 "$pid" 2>/dev/null
   fi
-  for f in logcat.pid ticker.pid; do
-    p=$(cat "$STATE/$f" 2>/dev/null); [ -n "$p" ] && kill "$p" 2>/dev/null
-  done
+  p=$(cat "$STATE/ticker.pid" 2>/dev/null); pid_is "$p" daemon.sh && kill "$p" 2>/dev/null
+  p=$(cat "$STATE/logcat.pid" 2>/dev/null); pid_is "$p" logcat && kill "$p" 2>/dev/null
   . "$MODDIR/scripts/perf.sh"
   load_conf
   bk_restore "$BK_GAME"; bk_restore "$BK_KERN"
@@ -60,7 +79,7 @@ c=$1; [ $# -gt 0 ] && shift
 case "$c" in
   start) start ;;
   stop) stop; echo '{"ok":true,"msg":"daemon dihentikan, semua dicairkan"}' ;;
-  restart) stop; sleep 1; start ;;
+  restart) stop; rm -f "$STATE/stopped"; sleep 0.5; start ;;
   set)
     k=$1; v=$2
     case "$KEYS" in *" $k "*) ;; *) echo '{"ok":false,"error":"kunci tidak valid"}'; exit 0 ;; esac
@@ -74,11 +93,19 @@ case "$c" in
   wl-del) list_del "$WL" "$@"; poke; echo '{"ok":true}' ;;
   game-add) list_add "$GAMES" "$@"; poke; echo '{"ok":true}' ;;
   game-del) list_del "$GAMES" "$@"; poke; echo '{"ok":true}' ;;
-  freeze-now) touch "$STATE/now"; poke; echo '{"ok":true}' ;;
-  thaw-now) touch "$STATE/pulse"; poke; echo '{"ok":true}' ;;
+  freeze-now|thaw-now)
+    [ "$c" = freeze-now ] && touch "$STATE/now" || touch "$STATE/pulse"
+    if daemon_pid >/dev/null; then poke; echo '{"ok":true}'
+    elif start_daemon; then echo '{"ok":true,"started":true}'
+    else echo '{"ok":false,"error":"Daemon tidak bisa dijalankan, lihat log"}'; fi ;;
   ram|cache|all) sh "$MODDIR/scripts/clean.sh" "$c" ;;
   live|info|apps|conf) sh "$MODDIR/scripts/status.sh" "$c" ;;
-  log) tail -n "${1:-150}" "$LOG" 2>/dev/null ;;
-  clearlog) : > "$LOG"; echo '{"ok":true}' ;;
+  log)
+    tail -n "${1:-150}" "$LOG" 2>/dev/null
+    if [ -s "$STATE/daemon.err" ]; then
+      echo ""; echo "== error shell (daemon.err) =="
+      tail -n 25 "$STATE/daemon.err"
+    fi ;;
+  clearlog) : > "$LOG"; : > "$STATE/daemon.err"; echo '{"ok":true}' ;;
   *) echo "Perintah: start stop restart set wl-add wl-del game-add game-del freeze-now thaw-now ram cache all live info apps conf log clearlog" ;;
 esac

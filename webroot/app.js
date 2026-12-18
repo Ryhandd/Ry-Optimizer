@@ -12,27 +12,36 @@ const SAFE = /^[A-Za-z0-9_.]+$/;
 
 /* ---------------- Shell bridge ---------------- */
 let cbSeq = 0;
-function exec(cmd) {
+function exec(cmd, timeout = 20000) {
   return new Promise((resolve) => {
     const name = `__ry_${Date.now()}_${cbSeq++}`;
+    let done = false;
+    const finish = (r) => { if (done) return; done = true; clearTimeout(timer); resolve(r); };
+    // Kalau manager tidak pernah memanggil callback, jangan biarkan UI macet
+    const timer = setTimeout(() => { window[name] = () => { delete window[name]; }; finish({ code: 124, stdout: '', stderr: 'timeout' }); }, timeout);
     window[name] = (code, stdout, stderr) => {
       delete window[name];
-      resolve({ code, stdout: stdout || '', stderr: stderr || '' });
+      finish({ code, stdout: stdout || '', stderr: stderr || '' });
     };
     try { window.ksu.exec(cmd, '{}', name); }
-    catch (e) { delete window[name]; resolve({ code: 1, stdout: '', stderr: String(e) }); }
+    catch (e) { delete window[name]; finish({ code: 1, stdout: '', stderr: String(e) }); }
   });
 }
+// Perintah berat (bersih cache, stop) butuh waktu lebih lama
+const SLOW = new Set(['ram', 'cache', 'all', 'stop', 'restart', 'start', 'freeze-now', 'thaw-now']);
 
 async function ctl(...args) {
   if (!args.every((a) => SAFE.test(String(a)))) throw new Error('argumen tidak valid');
   if (!HAS_KSU) return Mock.run(args);
-  const r = await exec(`sh ${CTL} ${args.join(' ')}`);
+  const r = await exec(`sh ${CTL} ${args.join(' ')}`, SLOW.has(args[0]) ? 180000 : 20000);
   return r.stdout.trim();
 }
 async function api(...args) {
-  const out = await ctl(...args);
-  try { return JSON.parse(out); } catch { return null; }
+  let out = '';
+  try { out = await ctl(...args); } catch { return null; }
+  try { return JSON.parse(out); } catch { /* ambil baris JSON terakhir kalau ada teks lain */ }
+  const line = out.split('\n').reverse().find((l) => /^[[{]/.test(l.trim()));
+  try { return line ? JSON.parse(line) : null; } catch { return null; }
 }
 
 /* ---------------- Utils ---------------- */
@@ -202,6 +211,9 @@ function renderLive() {
   push('ram', ram); push('temp', t);
 
   const running = d.daemon === 1, enabled = d.enabled === 1 && d.mode !== 'off';
+  $('#btnStart').hidden = running;
+  // Daemon mati padahal tidak di-stop pengguna: nyalakan otomatis sekali
+  if (!running && !d.stopped && !S.autoStarted) { S.autoStarted = true; startDaemon(true); }
   const pill = $('#daemonPill');
   pill.className = 'daemon-pill ' + (!running ? 'off' : enabled ? 'on' : 'paused');
   $('#daemonText').textContent = !running ? 'Daemon mati' : enabled ? 'Aktif' : 'Dijeda';
@@ -460,6 +472,18 @@ async function setConf(k, v, msg) {
 }
 
 /* ---------------- Actions ---------------- */
+async function startDaemon(silent) {
+  const b = $('#btnStart');
+  if (b.classList.contains('is-busy')) return;
+  b.classList.add('is-busy');
+  $('#daemonText').textContent = 'Menyalakan…';
+  const r = await api('start');
+  b.classList.remove('is-busy');
+  if (r && r.ok) { if (!silent) toast('Daemon berjalan'); }
+  else toast((r && r.error) || 'Daemon gagal dijalankan. Buka Setelan › Lihat log');
+  S.polling = false; poll();
+}
+
 async function runClean(btn, type) {
   if (btn.classList.contains('is-busy')) return;
   btn.classList.add('is-busy'); btn.setAttribute('aria-busy', 'true');
@@ -525,12 +549,12 @@ function wire() {
   $('#actCache').addEventListener('click', (e) => runClean(e.currentTarget, 'cache'));
   $('#actFreeze').addEventListener('click', async () => {
     const r = await api('freeze-now');
-    toast(r && r.ok ? 'Membekukan semua aplikasi latar…' : 'Daemon tidak merespons');
+    toast(r && r.ok ? 'Membekukan semua aplikasi latar…' : (r && r.error) || 'Daemon tidak merespons');
     setTimeout(poll, 1200);
   });
   $('#actThaw').addEventListener('click', async () => {
     const r = await api('thaw-now');
-    toast(r && r.ok ? `Dicairkan. Beku lagi setelah ${S.conf.GRACE || 8} detik` : 'Daemon tidak merespons');
+    toast(r && r.ok ? `Dicairkan. Beku lagi setelah ${S.conf.GRACE || 8} detik` : (r && r.error) || 'Daemon tidak merespons');
     setTimeout(poll, 1200);
   });
 
@@ -573,16 +597,22 @@ function wire() {
     i.addEventListener('change', () => setConf(i.dataset.key, i.value, 'Setelan disimpan'));
   });
 
-  $('#btnRestart').addEventListener('click', async () => {
+  $('#btnStart').addEventListener('click', () => startDaemon(false));
+  $('#btnRestart').addEventListener('click', async (e) => {
+    const b = e.currentTarget;
+    if (b.classList.contains('is-busy')) return;
+    b.classList.add('is-busy');
     toast('Merestart daemon…');
-    await ctl('restart');
-    setTimeout(() => { poll(); toast('Daemon berjalan lagi'); }, 1500);
+    const r = await api('restart');
+    b.classList.remove('is-busy');
+    toast(r && r.ok ? 'Daemon berjalan lagi' : (r && r.error) || 'Restart gagal, lihat log');
+    poll();
   });
   $('#btnLog').addEventListener('click', showLog);
   $('#btnStop').addEventListener('click', () => openSheet('Hentikan daemon?',
     '<p style="margin:0">Semua aplikasi dicairkan, profil game dan tweak kernel dikembalikan ke nilai asli. Daemon akan aktif lagi setelah reboot, atau tekan Restart daemon.</p>',
     [{ label: 'Batal', kind: 'secondary' }, {
-      label: 'Stop', danger: true, onClick: async () => { closeSheet(); await ctl('stop'); toast('Daemon dihentikan'); poll(); },
+      label: 'Stop', danger: true, onClick: async () => { closeSheet(); toast('Menghentikan…'); await api('stop'); toast('Daemon dihentikan'); poll(); },
     }]));
 
   $('#sheetClose').addEventListener('click', closeSheet);

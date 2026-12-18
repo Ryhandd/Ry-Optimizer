@@ -207,6 +207,7 @@ Ry-Optimizer/
 ├── defaults/               # config, daftar game & pengecualian awal
 ├── scripts/
 │   ├── daemon.sh           # daemon utama (event + tick)
+│   ├── watchdog.sh         # menyalakan ulang daemon bila mati
 │   ├── tick.awk            # mesin keputusan freeze/thaw
 │   ├── common.sh           # deteksi layar, freeze, thaw
 │   ├── perf.sh             # profil game & tweak kernel
