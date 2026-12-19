@@ -1,27 +1,26 @@
 <div align="center">
 
-<img src="docs/icon.svg" alt="Ry Optimizer logo" width="120" height="120">
+<img src="docs/logo.svg" width="96" alt="Ry Optimizer logo">
 
 # Ry Optimizer
 
-**Kernel-level background freezer, game booster and deep cleaner for rooted Android.**
+**Kernel-level background freezer, game booster and deep cleaner for rooted Android**
 
-Only the app you are using gets to run. Everything else is frozen until you need it.
-Comes with its own home-screen app, plus a WebUI for your root manager.
+Only the app you are using gets to run. Everything else is frozen until you need it. Comes with a lightweight home-screen app and a WebUI.
 
-[![Latest release](https://img.shields.io/github/v/release/Ryhandd/Ry-Optimizer?label=release&color=67e8f9&labelColor=0b0f14)](https://github.com/Ryhandd/Ry-Optimizer/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/Ryhandd/Ry-Optimizer/total?label=downloads&color=c6ff4a&labelColor=0b0f14)](https://github.com/Ryhandd/Ry-Optimizer/releases)
-![Android](https://img.shields.io/badge/Android-10%2B-3ddc84?logo=android&logoColor=white&labelColor=0b0f14)
-![Root](https://img.shields.io/badge/Magisk%20%C2%B7%20KernelSU%20%C2%B7%20APatch-supported-a9b5c1?labelColor=0b0f14)
+[![Release](https://img.shields.io/github/v/release/Ryhandd/Ry-Optimizer?style=for-the-badge&color=67e8f9&labelColor=0b0f14)](https://github.com/Ryhandd/Ry-Optimizer/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Ryhandd/Ry-Optimizer/total?style=for-the-badge&color=c6ff4a&labelColor=0b0f14)](https://github.com/Ryhandd/Ry-Optimizer/releases)
+[![Release build](https://img.shields.io/github/actions/workflow/status/Ryhandd/Ry-Optimizer/release.yml?style=for-the-badge&labelColor=0b0f14&label=build)](https://github.com/Ryhandd/Ry-Optimizer/actions/workflows/release.yml)
+![Android](https://img.shields.io/badge/Android-10%2B-3ddc84?style=for-the-badge&logo=android&logoColor=white&labelColor=0b0f14)
+![Root](https://img.shields.io/badge/Magisk%20%C2%B7%20KernelSU%20%C2%B7%20APatch-supported-a9b5c1?style=for-the-badge&labelColor=0b0f14)
 
-[**⬇ Download the latest release**](https://github.com/Ryhandd/Ry-Optimizer/releases/latest) · [Features](#-features) · [Install](#-install) · [How it works](#%EF%B8%8F-how-it-works) · [FAQ](#-faq) · [Changelog](CHANGELOG.md)
+[**Download the latest version**](https://github.com/Ryhandd/Ry-Optimizer/releases/latest) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/Ryhandd/Ry-Optimizer/issues)
 
 <br>
 
-<img src="docs/screenshots/home.png" width="23%" alt="Home">&nbsp;
-<img src="docs/screenshots/apps.png" width="23%" alt="Apps">&nbsp;
-<img src="docs/screenshots/mon.png" width="23%" alt="Monitor">&nbsp;
-<img src="docs/screenshots/set.png" width="23%" alt="Settings">
+<img src="docs/preview.png" width="100%" alt="Ry Optimizer app in light and dark theme, with game mode">
+
+<sub>Real app UI with demo data. The app icon follows your phone's Material You colors.</sub>
 
 </div>
 
@@ -45,10 +44,14 @@ Comes with its own home-screen app, plus a WebUI for your root manager.
 
 Nothing in your system UI, overlays or the `/system` partition is changed.
 
+## 📱 Screens
+
 <div align="center">
-<img src="docs/screenshots/home-game.png" width="30%" alt="Game mode">&nbsp;&nbsp;
-<img src="docs/screenshots/home-light.png" width="30%" alt="Light theme">
-<br><sub>Game mode switches the accent to green · Light theme</sub>
+
+| Home | Apps | Monitor | Settings |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/home.png" width="200" alt="Home"> | <img src="docs/screenshots/apps.png" width="200" alt="Apps"> | <img src="docs/screenshots/mon.png" width="200" alt="Monitor"> | <img src="docs/screenshots/set.png" width="200" alt="Settings"> |
+
 </div>
 
 ## 📦 Install
