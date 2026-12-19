@@ -38,30 +38,28 @@
   color-scheme: dark;
 }
 
-@media (prefers-color-scheme: light) {
-  :root {
-    --bg: #eef2f6;
-    --bg-glow: rgba(8, 145, 178, .08);
-    --surface: #ffffff;
-    --surface-2: #f3f6f9;
-    --surface-3: #e8edf2;
-    --line: #e0e6ec;
-    --line-2: #cdd6df;
-    --text: #0c1217;
-    --text-2: #3f4b57;
-    --text-3: #5b6773;
-    --ice: #0e7490;
-    --ice-ink: #ffffff;
-    --ice-dim: rgba(14, 116, 144, .1);
-    --volt: #4d7c0f;
-    --volt-ink: #ffffff;
-    --volt-dim: rgba(77, 124, 15, .1);
-    --warn: #b45309;
-    --warn-dim: rgba(180, 83, 9, .1);
-    --danger: #dc2626;
-    --danger-dim: rgba(220, 38, 38, .08);
-    color-scheme: light;
-  }
+:root[data-theme="light"] {
+  --bg: #eef2f6;
+  --bg-glow: rgba(8, 145, 178, .08);
+  --surface: #ffffff;
+  --surface-2: #f3f6f9;
+  --surface-3: #e8edf2;
+  --line: #e0e6ec;
+  --line-2: #cdd6df;
+  --text: #0c1217;
+  --text-2: #3f4b57;
+  --text-3: #5b6773;
+  --ice: #0e7490;
+  --ice-ink: #ffffff;
+  --ice-dim: rgba(14, 116, 144, .1);
+  --volt: #4d7c0f;
+  --volt-ink: #ffffff;
+  --volt-dim: rgba(77, 124, 15, .1);
+  --warn: #b45309;
+  --warn-dim: rgba(180, 83, 9, .1);
+  --danger: #dc2626;
+  --danger-dim: rgba(220, 38, 38, .08);
+  color-scheme: light;
 }
 
 * { box-sizing: border-box; }
@@ -77,7 +75,6 @@ body {
     radial-gradient(900px 420px at 85% -120px, var(--bg-glow), transparent 70%),
     radial-gradient(600px 320px at -10% 10%, var(--volt-dim), transparent 70%) ,
     var(--bg);
-  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: contain;
@@ -101,7 +98,12 @@ button { font: inherit; color: inherit; }
   position: sticky; top: 0; z-index: 10;
   display: flex; align-items: center; justify-content: space-between; gap: var(--s3);
   padding: calc(var(--s3) + var(--safe-t)) var(--s4) var(--s3);
-  background: linear-gradient(var(--bg) 55%, transparent);
+  background: var(--bg);
+}
+/* Soft fade under the header; content never shows through the header itself */
+.top::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 14px;
+  background: linear-gradient(var(--bg), transparent); pointer-events: none;
 }
 .brand { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
 .logo { width: 40px; height: 40px; flex: none; }
@@ -119,11 +121,11 @@ body.is-game .logo-hex { fill: var(--volt-dim); stroke: var(--volt); }
   font-size: 12.5px; font-weight: 600; color: var(--text-2); white-space: nowrap;
 }
 .daemon-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
-.daemon-pill.on .dot { background: var(--ok); box-shadow: 0 0 0 0 rgba(74, 222, 128, .6); animation: ping 2.2s var(--ease-out) infinite; }
+/* Static glow: no infinite animation, so the WebView can stay idle (battery/CPU) */
+.daemon-pill.on .dot { background: var(--ok); box-shadow: 0 0 0 3px rgba(74, 222, 128, .22); }
 .daemon-pill.on { color: var(--text); }
 .daemon-pill.off .dot { background: var(--danger); }
 .daemon-pill.paused .dot { background: var(--warn); }
-@keyframes ping { 0% { box-shadow: 0 0 0 0 rgba(74, 222, 128, .55); } 80%, 100% { box-shadow: 0 0 0 8px rgba(74, 222, 128, 0); } }
 
 /* ---------- Layout ---------- */
 main { padding: 0 var(--s4) calc(var(--tabbar-h) + var(--safe-b) + 28px); max-width: 720px; margin: 0 auto; }
@@ -185,7 +187,7 @@ body.is-game .eyebrow { color: var(--volt); }
 body.is-game .core-fill { stroke: var(--volt); }
 .hero.is-off .core-fill { stroke: var(--text-3); }
 .core-ticks line { stroke: var(--line-2); stroke-width: 1.4; stroke-linecap: round; }
-.core-ticks { transform-origin: 60px 60px; animation: spin 40s linear infinite; }
+.core-ticks { transform-origin: 60px 60px; }
 .hero.is-off .core-ticks { animation-play-state: paused; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .core-center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
@@ -234,7 +236,7 @@ body.is-game .switch.big input:checked + .track .thumb { background: var(--volt-
 .ring { position: relative; width: 44px; height: 44px; }
 .ring svg:first-child { width: 100%; height: 100%; transform: rotate(-90deg); }
 .ring-track { fill: none; stroke: var(--surface-3); stroke-width: 4; }
-.ring-fill { fill: none; stroke: var(--ice); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 113.1; stroke-dashoffset: 113.1; transition: stroke-dashoffset var(--t-slow) var(--ease-out), stroke var(--t-med); }
+.ring-fill { fill: none; stroke: var(--ice); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 113.1; stroke-dashoffset: 113.1; /* live value: updates in one frame */ transition: stroke var(--t-med); }
 .ring[data-level="warn"] .ring-fill { stroke: var(--warn); }
 .ring[data-level="hot"] .ring-fill { stroke: var(--danger); }
 .ring-ic { position: absolute; inset: 0; margin: auto; width: 18px; height: 18px; color: var(--text-2); }
@@ -246,10 +248,9 @@ body.is-game .switch.big input:checked + .track .thumb { background: var(--volt-
 .battery { display: flex; align-items: center; gap: var(--s3); margin-top: var(--s3); padding: var(--s3) var(--s4); }
 .battery .ic { color: var(--text-2); }
 .bat-bar { flex: 1; height: 8px; border-radius: 99px; background: var(--surface-3); overflow: hidden; min-width: 40px; }
-.bat-bar span { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--ok); transition: width var(--t-slow) var(--ease-out); }
+.bat-bar span { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--ok); }
 .bat-bar span.low { background: var(--danger); }
-.bat-bar span.chg { background: linear-gradient(90deg, var(--ok), var(--ice)); background-size: 200% 100%; animation: flow 2s linear infinite; }
-@keyframes flow { to { background-position: -200% 0; } }
+.bat-bar span.chg { background: linear-gradient(90deg, var(--ok), var(--ice)); }
 .bat-pct { font-weight: 700; font-size: 14px; }
 .bat-meta { font-size: 12.5px; color: var(--text-3); white-space: nowrap; }
 
@@ -354,7 +355,7 @@ canvas { display: block; width: 100%; }
 .core-row .lbl { color: var(--text-3); font-family: var(--mono); }
 .core-row .val { text-align: right; font-family: var(--mono); color: var(--text-2); }
 .core-bar { height: 8px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
-.core-bar span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--ice), var(--volt)); transform-origin: left; transition: transform var(--t-slow) var(--ease-out); }
+.core-bar span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--ice), var(--volt)); transform-origin: left;  }
 .kv { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 8px var(--s4); font-size: 13.5px; }
 .kv dt { color: var(--text-3); }
 .kv dd { margin: 0; text-align: right; font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
@@ -400,8 +401,8 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
   display: grid; grid-template-columns: repeat(4, 1fr);
   height: calc(var(--tabbar-h) + var(--safe-b)); padding: 6px 10px calc(6px + var(--safe-b));
-  background: color-mix(in srgb, var(--bg) 82%, transparent);
-  -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+  /* Solid background: a backdrop blur over scrolling content costs CPU every frame */
+  background: var(--surface);
   border-top: 1px solid var(--line);
 }
 .tabbar button {
@@ -507,3 +508,10 @@ body.is-game .tabbar button::before { background: var(--volt-dim); }
 .hero-start.is-busy { pointer-events: none; filter: saturate(.4) brightness(.85); }
 .hero-start.is-busy .ic { animation: spin 1s linear infinite; }
 .btn.is-busy { pointer-events: none; opacity: .6; }
+
+/* Banner layanan root (aplikasi) */
+.bridge-banner { display: flex; gap: var(--s3); align-items: flex-start; margin: 0 0 var(--s4); padding: var(--s4); border-radius: var(--r-lg); background: var(--warn-dim); color: var(--text); font-size: 14px; line-height: 1.45; }
+.bridge-banner[hidden] { display: none; }
+.bridge-banner .ic { flex: none; color: var(--warn); margin-top: 2px; }
+.bridge-banner strong { display: block; margin-bottom: 2px; }
+.row[hidden] { display: none; }

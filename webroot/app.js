@@ -1,14 +1,20 @@
 /* Ry Optimizer WebUI
- * Berjalan di WebUI KernelSU / KSU Next / SukiSU / APatch / WebUI X / MMRL (API global `ksu`).
- * Di browser biasa otomatis memakai data demo agar tampilan bisa dicek.
+ * Runs in the KernelSU / KSU Next / SukiSU / APatch / WebUI X / MMRL WebUI (global `ksu` API)
+ * In a regular browser it falls back to demo data so the UI can be previewed.
  */
 'use strict';
 
 const CTL = '/data/adb/modules/ry_optimizer/scripts/ctl.sh';
-const HAS_KSU = typeof window.ksu !== 'undefined' && typeof window.ksu.exec === 'function';
+const APP_PKG = 'com.ryhandd.ryoptimizer';
+// IS_APP: running inside the Ry Optimizer app (root bridge through the module service).
+// HAS_KSU: running inside a root manager WebUI (KernelSU / KSU Next / SukiSU / APatch / MMRL).
+const IS_APP = typeof window.ryApp !== 'undefined';
+const HAS_KSU = !IS_APP && typeof window.ksu !== 'undefined' && typeof window.ksu.exec === 'function';
+const LIVE = IS_APP || HAS_KSU;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-const SAFE = /^[A-Za-z0-9_.]+$/;
+// ctl arguments: a command (may contain '-', e.g. wl-add) and package names
+const SAFE = /^[A-Za-z0-9_.-]+$/;
 
 /* ---------------- Shell bridge ---------------- */
 let cbSeq = 0;
@@ -17,29 +23,31 @@ function exec(cmd, timeout = 20000) {
     const name = `__ry_${Date.now()}_${cbSeq++}`;
     let done = false;
     const finish = (r) => { if (done) return; done = true; clearTimeout(timer); resolve(r); };
-    // Kalau manager tidak pernah memanggil callback, jangan biarkan UI macet
+    // If the manager never calls back, don't let the UI hang
     const timer = setTimeout(() => { window[name] = () => { delete window[name]; }; finish({ code: 124, stdout: '', stderr: 'timeout' }); }, timeout);
     window[name] = (code, stdout, stderr) => {
       delete window[name];
       finish({ code, stdout: stdout || '', stderr: stderr || '' });
     };
-    try { window.ksu.exec(cmd, '{}', name); }
+    try { if (IS_APP) window.ryApp.ctl(cmd, name); else window.ksu.exec(cmd, '{}', name); }
     catch (e) { delete window[name]; finish({ code: 1, stdout: '', stderr: String(e) }); }
   });
 }
-// Perintah berat (bersih cache, stop) butuh waktu lebih lama
+// Heavy commands (cache clean, stop) need more time
 const SLOW = new Set(['ram', 'cache', 'all', 'stop', 'restart', 'start', 'freeze-now', 'thaw-now']);
 
 async function ctl(...args) {
-  if (!args.every((a) => SAFE.test(String(a)))) throw new Error('argumen tidak valid');
-  if (!HAS_KSU) return Mock.run(args);
-  const r = await exec(`sh ${CTL} ${args.join(' ')}`, SLOW.has(args[0]) ? 180000 : 20000);
+  if (!args.every((a) => SAFE.test(String(a)))) throw new Error('invalid argument');
+  if (!LIVE) return Mock.run(args);
+  const cmd = IS_APP ? args.join(' ') : `sh ${CTL} ${args.join(' ')}`;
+  const r = await exec(cmd, SLOW.has(args[0]) ? 180000 : 20000);
+  if (IS_APP) setBridgeDown(r.code === 503);
   return r.stdout.trim();
 }
 async function api(...args) {
   let out = '';
   try { out = await ctl(...args); } catch { return null; }
-  try { return JSON.parse(out); } catch { /* ambil baris JSON terakhir kalau ada teks lain */ }
+  try { return JSON.parse(out); } catch { /* fall back to the last JSON line if there is other output */ }
   const line = out.split('\n').reverse().find((l) => /^[[{]/.test(l.trim()));
   try { return line ? JSON.parse(line) : null; } catch { return null; }
 }
@@ -89,17 +97,21 @@ const nameOf = (p) => labels[p] || prettyName(p);
 
 function resolveLabels(pkgs) {
   const need = pkgs.filter((p) => !labels[p]);
-  if (!need.length || !HAS_KSU || typeof window.ksu.getPackagesInfo !== 'function') return;
+  if (!need.length) return;
+  const src = IS_APP ? (j) => window.ryApp.labels(j)
+    : HAS_KSU && typeof window.ksu.getPackagesInfo === 'function' ? (j) => window.ksu.getPackagesInfo(j) : null;
+  if (!src) return;
   try {
-    const raw = window.ksu.getPackagesInfo(JSON.stringify(need));
+    const raw = src(JSON.stringify(need));
     const arr = typeof raw === 'string' ? JSON.parse(raw) : raw;
     (arr || []).forEach((i) => { if (i && i.packageName && i.appLabel) labels[i.packageName] = i.appLabel; });
-  } catch { /* API belum ada di manager ini: pakai nama dari package */ }
+  } catch { /* this manager has no such API: use the package name */ }
 }
 
 function avatar(p, cls = '') {
   const n = nameOf(p);
-  const icon = HAS_KSU ? `<img src="ksu://icon/${esc(p)}" alt="" loading="lazy" onerror="this.remove()">` : '';
+  const url = IS_APP ? `https://ry.app/icon/${esc(p)}` : HAS_KSU ? `ksu://icon/${esc(p)}` : '';
+  const icon = url ? `<img src="${url}" alt="" loading="lazy" onerror="this.remove()">` : '';
   return `<span class="avatar ${cls}" style="--h:${hue(p)}" aria-hidden="true">${esc(n.charAt(0).toUpperCase())}${icon}</span>`;
 }
 
@@ -143,7 +155,7 @@ function closeSheet() {
 const S = {
   conf: {}, live: null, info: null, apps: [], page: 'home',
   prevCpu: null, cpu: 0, filter: 'all', query: '',
-  hist: { cpu: [], temp: [], ram: [] }, polling: false, appsAt: 0,
+  hist: { cpu: [], temp: [], ram: [] }, polling: false, appsAt: 0, tick: 0,
 };
 const HIST_N = 60;
 
@@ -178,9 +190,9 @@ function setRing(name, pct, level) {
   r.querySelector('.ring-fill').style.strokeDashoffset = 113.1 * (1 - clamp(pct, 0, 100) / 100);
   r.dataset.level = level;
 }
-const MODE_TXT = { always: 'Selalu', game: 'Saat game', off: 'Mati' };
+const MODE_TXT = { always: 'Always', game: 'In game', off: 'Off' };
 const METHOD_TXT = { am: 'ActivityManager', cgroup: 'cgroup v2', signal: 'SIGSTOP' };
-const PROFILE_TXT = { off: 'Tanpa profil', balanced: 'Seimbang', max: 'Maksimal' };
+const PROFILE_TXT = { off: 'No profile', balanced: 'Balanced', max: 'Max' };
 
 async function poll() {
   if (S.polling || document.hidden) return;
@@ -195,7 +207,7 @@ async function poll() {
 
 function renderLive() {
   const d = S.live;
-  // CPU dari selisih /proc/stat
+  // CPU usage from /proc/stat deltas
   const c = d.cpu || [];
   const total = c.reduce((a, b) => a + b, 0), idle = (c[3] || 0) + (c[4] || 0);
   const hadPrev = !!S.prevCpu;
@@ -212,19 +224,19 @@ function renderLive() {
 
   const running = d.daemon === 1, enabled = d.enabled === 1 && d.mode !== 'off';
   $('#btnStart').hidden = running;
-  // Daemon mati padahal tidak di-stop pengguna: nyalakan otomatis sekali
+  // Daemon is down but the user didn't stop it: start it once automatically
   if (!running && !d.stopped && !S.autoStarted) { S.autoStarted = true; startDaemon(true); }
   const pill = $('#daemonPill');
   pill.className = 'daemon-pill ' + (!running ? 'off' : enabled ? 'on' : 'paused');
-  $('#daemonText').textContent = !running ? 'Daemon mati' : enabled ? 'Aktif' : 'Dijeda';
+  $('#daemonText').textContent = !running ? 'Daemon off' : enabled ? 'Active' : 'Paused';
 
   const game = d.game || '';
   document.body.classList.toggle('is-game', !!game && running);
   $('#hero').classList.toggle('is-off', !enabled || !running);
   const sw = $('#masterSwitch');
   if (document.activeElement !== sw) sw.checked = d.enabled === 1;
-  $('#heroTitle').textContent = !running ? 'Daemon belum berjalan'
-    : !enabled ? 'Mode Fokus dijeda' : game ? 'Semua tenaga untuk game' : 'Hanya aplikasi aktif yang bekerja';
+  $('#heroTitle').textContent = !running ? 'Daemon is not running'
+    : !enabled ? 'Focus Mode paused' : game ? 'Full power to your game' : 'Only the app in use is running';
 
   const fz = d.frozen || [];
   animateNum($('#frozenCount'), fz.length);
@@ -232,11 +244,11 @@ function renderLive() {
   $('#coreFill').style.strokeDashoffset = 326.7 * (1 - clamp(fz.length / runCount, 0, 1));
 
   const fg = (d.visible || [])[0];
-  $('#fgApp').innerHTML = fg ? `${avatar(fg)}<span>${esc(nameOf(fg))}</span>` : '<span class="muted">Sistem / Launcher</span>';
+  $('#fgApp').innerHTML = fg ? `${avatar(fg)}<span>${esc(nameOf(fg))}</span>` : '<span class="muted">System / Launcher</span>';
   if (d.visible && d.visible.length > 1) $('#fgApp').insertAdjacentHTML('beforeend', `<span class="muted">+${d.visible.length - 1}</span>`);
   $('#modeText').textContent = MODE_TXT[d.mode] || '—';
   $('#methodText').textContent = METHOD_TXT[d.method] || '—';
-  $('#subtitle').textContent = game ? `Game: ${nameOf(game)}` : `${fz.length} aplikasi dibekukan`;
+  $('#subtitle').textContent = game ? `Game: ${nameOf(game)}` : `${fz.length} ${fz.length === 1 ? 'app' : 'apps'} frozen`;
 
   const gb = $('#gameBanner');
   gb.hidden = !(game && running);
@@ -257,7 +269,7 @@ function renderLive() {
   $('#batPct').textContent = `${b.cap}%`;
   let ma = Math.abs(Number(b.cur) || 0); if (ma > 20000) ma /= 1000;
   const bt = tempC(b.temp);
-  $('#batMeta').textContent = `${charging ? 'Mengisi' : 'Baterai'} · ${Math.round(ma)} mA · ${bt.toFixed(1)}°C`;
+  $('#batMeta').textContent = `${charging ? 'Charging' : 'Battery'} · ${Math.round(ma)} mA · ${bt.toFixed(1)}°C`;
 
   $('#totRam').textContent = fmtKB(d.totals && d.totals.ram);
   $('#totCache').textContent = fmtKB(d.totals && d.totals.cache);
@@ -338,29 +350,29 @@ function renderMonitor() {
 
   const m = d.mem || {};
   $('#memKv').innerHTML = [
-    ['Total', fmtKB(m.MemTotal)], ['Tersedia', fmtKB(m.MemAvailable)], ['Cached', fmtKB((m.Cached || 0) + (m.Buffers || 0))],
-    ['Swap / ZRAM', m.SwapTotal ? `${fmtKB(m.SwapTotal - m.SwapFree)} / ${fmtKB(m.SwapTotal)}` : 'tidak ada'],
+    ['Total', fmtKB(m.MemTotal)], ['Available', fmtKB(m.MemAvailable)], ['Cached', fmtKB((m.Cached || 0) + (m.Buffers || 0))],
+    ['Swap / ZRAM', m.SwapTotal ? `${fmtKB(m.SwapTotal - m.SwapFree)} / ${fmtKB(m.SwapTotal)}` : 'none'],
     ['Load average', d.load], ['Uptime', uptime(d.uptime)],
   ].map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
 
   const fz = d.frozen || [];
-  $('#frzPids').textContent = `${d.frozenPids || 0} proses`;
+  $('#frzPids').textContent = `${d.frozenPids || 0} processes`;
   $('#frzList').innerHTML = fz.length
     ? fz.map((p) => `<li>${avatar(p)}<span>${esc(nameOf(p))}</span></li>`).join('')
-    : '<li class="none">Belum ada aplikasi yang dibekukan.</li>';
+    : '<li class="none">No apps are frozen yet.</li>';
 }
 function uptime(s) {
   s = Number(s) || 0;
   const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
-  return `${d ? d + ' hari ' : ''}${h} jam ${m} mnt`;
+  return `${d ? d + 'd ' : ''}${h}h ${m}m`;
 }
 function renderInfo() {
   const i = S.info; if (!i) return;
   $('#verText').textContent = i.version || '';
   $('#devKv').innerHTML = [
-    ['Perangkat', `${i.brand} ${i.model}`], ['Android', `${i.android} (API ${i.sdk})`], ['SoC', i.soc || '—'],
-    ['Kernel', i.kernel], ['Root', i.root], ['Modul', i.version],
-    ['Freezer AM', i.support.am ? 'didukung' : 'tidak'], ['cgroup v2 freezer', i.support.cgroup ? 'didukung' : 'tidak'],
+    ['Device', `${i.brand} ${i.model}`], ['Android', `${i.android} (API ${i.sdk})`], ['SoC', i.soc || '—'],
+    ['Kernel', i.kernel], ['Root', i.root], ['Module', i.version],
+    ['Freezer AM', i.support.am ? 'supported' : 'no'], ['cgroup v2 freezer', i.support.cgroup ? 'supported' : 'no'],
   ].map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
   const am = $('.seg[data-key="FREEZE_METHOD"] [data-v="am"]'), cg = $('.seg[data-key="FREEZE_METHOD"] [data-v="cgroup"]');
   am.disabled = !i.support.am; cg.disabled = !i.support.cgroup;
@@ -369,10 +381,10 @@ function renderInfo() {
 /* ---------------- Apps ---------------- */
 async function loadApps(silent) {
   const list = await api('apps');
-  if (!Array.isArray(list)) { if (!silent) toast('Gagal memuat daftar aplikasi'); return; }
+  if (!Array.isArray(list)) { if (!silent) toast('Could not load the app list'); return; }
   S.appsAt = Date.now();
   resolveLabels(list.map((a) => a.p));
-  S.apps = list.sort((a, b) => nameOf(a.p).localeCompare(nameOf(b.p), 'id', { sensitivity: 'base' }));
+  S.apps = list.sort((a, b) => nameOf(a.p).localeCompare(nameOf(b.p), 'en', { sensitivity: 'base' }));
   if (S.page === 'apps') renderApps();
 }
 
@@ -396,22 +408,22 @@ function renderApps() {
   $('#appList').innerHTML = rows.map((a) => {
     const n = nameOf(a.p);
     const tags = [
-      a.f ? '<span class="tag frz">Beku</span>' : a.r ? '<span class="tag run">Berjalan</span>' : '',
-      a.s ? '<span class="tag sys">Dilindungi sistem</span>' : '',
+      a.f ? '<span class="tag frz">Frozen</span>' : a.r ? '<span class="tag run">Running</span>' : '',
+      a.s ? '<span class="tag sys">System protected</span>' : '',
     ].join('');
     return `<li class="app" data-p="${esc(a.p)}">
       ${avatar(a.p)}
       <div class="app-main"><span class="app-name">${esc(n)}</span><span class="app-pkg">${esc(a.p)}</span>${tags ? `<div class="app-tags">${tags}</div>` : ''}</div>
       <div class="app-btns">
-        <button class="tbtn wl" data-act="wl" aria-pressed="${!!a.w}" aria-label="Kecualikan ${esc(n)} dari pembekuan"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg></button>
-        <button class="tbtn gm" data-act="game" aria-pressed="${!!a.g}" aria-label="Tandai ${esc(n)} sebagai game"><svg class="ic" aria-hidden="true"><use href="#i-game"/></svg></button>
+        <button class="tbtn wl" data-act="wl" aria-pressed="${!!a.w}" aria-label="Never freeze ${esc(n)}"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg></button>
+        <button class="tbtn gm" data-act="game" aria-pressed="${!!a.g}" aria-label="Mark ${esc(n)} as a game"><svg class="ic" aria-hidden="true"><use href="#i-game"/></svg></button>
       </div></li>`;
   }).join('');
 
   const sug = SUGGEST.filter((p) => all.some((a) => a.p === p && !a.w));
   const sb = $('#suggestBtn');
   sb.hidden = sug.length === 0 || f !== 'all' || !!q;
-  if (sug.length) $('#suggestText').textContent = `${sug.length} terpasang: ${sug.slice(0, 3).map(nameOf).join(', ')}${sug.length > 3 ? ', …' : ''}`;
+  if (sug.length) $('#suggestText').textContent = `${sug.length} installed: ${sug.slice(0, 3).map(nameOf).join(', ')}${sug.length > 3 ? ', …' : ''}`;
 }
 
 async function toggleApp(p, act, btn) {
@@ -423,24 +435,24 @@ async function toggleApp(p, act, btn) {
   const r = await api(`${act}-${on ? 'add' : 'del'}`, p);
   if (!r || !r.ok) {
     a[key] = on ? 0 : 1; btn.setAttribute('aria-pressed', !on);
-    toast('Gagal menyimpan'); return;
+    toast('Could not save'); return;
   }
   const n = nameOf(p);
-  toast(act === 'wl' ? (on ? `${n} tidak akan dibekukan` : `${n} bisa dibekukan lagi`) : (on ? `${n} ditandai sebagai game` : `${n} bukan game lagi`));
+  toast(act === 'wl' ? (on ? `${n} will never be frozen` : `${n} can be frozen again`) : (on ? `${n} marked as a game` : `${n} is no longer a game`));
   if (S.filter !== 'all') renderApps(); else { $('#cWl').textContent = S.apps.filter((x) => x.w).length; $('#cGame').textContent = S.apps.filter((x) => x.g).length; }
 }
 
 function suggestSheet() {
   const sug = SUGGEST.filter((p) => S.apps.some((a) => a.p === p && !a.w));
-  openSheet('Kecualikan aplikasi ini?',
-    `<p style="margin:0 0 12px">Aplikasi berikut akan tetap berjalan di latar, jadi notifikasinya selalu masuk tepat waktu.</p>
+  openSheet('Protect these apps?',
+    `<p style="margin:0 0 12px">These apps keep running in the background, so their notifications always arrive on time.</p>
      <ul class="pick-list">${sug.map((p) => `<li>${avatar(p)}${esc(nameOf(p))}</li>`).join('')}</ul>`,
-    [{ label: 'Batal', kind: 'secondary' }, {
-      label: `Kecualikan ${sug.length} aplikasi`, onClick: async () => {
+    [{ label: 'Cancel', kind: 'secondary' }, {
+      label: `Protect ${sug.length} apps`, onClick: async () => {
         const r = await api('wl-add', ...sug);
         closeSheet();
-        if (r && r.ok) { S.apps.forEach((a) => { if (sug.includes(a.p)) a.w = 1; }); renderApps(); toast(`${sug.length} aplikasi dikecualikan`); }
-        else toast('Gagal menyimpan');
+        if (r && r.ok) { S.apps.forEach((a) => { if (sug.includes(a.p)) a.w = 1; }); renderApps(); toast(`${sug.length} apps protected`); }
+        else toast('Could not save');
       },
     }]);
 }
@@ -448,16 +460,16 @@ function suggestSheet() {
 /* ---------------- Settings ---------------- */
 async function loadConf() {
   const c = await api('conf');
-  if (!c) return;
-  S.conf = c;
+  if (!c || !c.ENABLED) return;
+  S.conf = c; S.confOk = true;
   $('#masterSwitch').checked = c.ENABLED === '1';
-  $$('.seg').forEach((seg) => {
+  $$('.seg[data-key]').forEach((seg) => {
     const v = c[seg.dataset.key];
     $$('button', seg).forEach((b) => b.setAttribute('aria-checked', b.dataset.v === v));
   });
   $$('input[type="checkbox"][data-key]').forEach((i) => { i.checked = c[i.dataset.key] === '1'; });
   $$('input[type="range"][data-key]').forEach((i) => { if (c[i.dataset.key] != null) i.value = c[i.dataset.key]; rangeUI(i); });
-  if (S.live) $('#methodHelp').textContent = `Aktif: ${METHOD_TXT[S.live.method] || '—'}. Auto memilih cara paling aman untuk perangkatmu.`;
+  if (S.live) $('#methodHelp').textContent = `Active: ${METHOD_TXT[S.live.method] || '—'}. Auto picks the safest method for your device.`;
 }
 function rangeUI(i) {
   const p = (i.value - i.min) / (i.max - i.min) * 100;
@@ -466,9 +478,46 @@ function rangeUI(i) {
   i.nextElementSibling.textContent = unit === '%' ? `${i.value}%` : `${i.value} ${unit}`;
 }
 async function setConf(k, v, msg) {
+  // Never save anything before the real settings are loaded (keeps UI defaults from being saved)
+  if (!S.confOk) { await loadConf(); if (!S.confOk) { toast('Settings not loaded yet, try again'); return false; } }
   const r = await api('set', k, String(v));
   if (r && r.ok) { S.conf[k] = String(v); if (msg) toast(msg); return true; }
-  toast('Gagal menyimpan setelan'); return false;
+  toast('Could not save the setting'); return false;
+}
+
+/* ---------------- Theme ---------------- */
+function applyTheme(t) {
+  const light = t === 'light' || (t === 'auto' && matchMedia('(prefers-color-scheme: light)').matches);
+  document.documentElement.dataset.theme = light ? 'light' : 'dark';
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = light ? '#eef2f6' : '#07090c';
+  if (IS_APP && window.ryApp.setTheme) { try { window.ryApp.setTheme(light); } catch { /* older app version */ } }
+  if (S.page === 'mon') drawCharts();
+}
+function themePref() { try { return localStorage.getItem('ry_theme') || 'auto'; } catch { return 'auto'; } }
+function setTheme(t) {
+  try { localStorage.setItem('ry_theme', t); } catch { /* storage disabled */ }
+  applyTheme(t);
+  $$('#themeSeg button').forEach((b) => b.setAttribute('aria-checked', b.dataset.v === t));
+  toast(t === 'auto' ? 'Theme follows the system' : t === 'light' ? 'Light theme' : 'Dark theme');
+}
+
+/* ---------------- App: root service status ---------------- */
+function setBridgeDown(down) {
+  const b = $('#bridgeBanner');
+  if (b) b.hidden = !down;
+}
+
+/* Opened from a root manager: if the Ry Optimizer app is installed, open the app instead. */
+async function redirectToApp() {
+  if (!HAS_KSU) return false;
+  try { if (localStorage.getItem('ry_stay_webui') === '1') return false; } catch { /* ignore */ }
+  const has = await exec(`pm path ${APP_PKG} 2>/dev/null`, 6000);
+  if (!/package:/.test(has.stdout)) return false;
+  const r = await exec(`sh ${CTL} bridge >/dev/null 2>&1; am start -n ${APP_PKG}/.MainActivity 2>&1`, 8000);
+  if (/Error|Exception/.test(r.stdout)) return false;
+  if (typeof window.ksu.exit === 'function') { window.ksu.exit(); return true; }
+  return false;
 }
 
 /* ---------------- Actions ---------------- */
@@ -476,11 +525,11 @@ async function startDaemon(silent) {
   const b = $('#btnStart');
   if (b.classList.contains('is-busy')) return;
   b.classList.add('is-busy');
-  $('#daemonText').textContent = 'Menyalakan…';
+  $('#daemonText').textContent = 'Starting…';
   const r = await api('start');
   b.classList.remove('is-busy');
-  if (r && r.ok) { if (!silent) toast('Daemon berjalan'); }
-  else toast((r && r.error) || 'Daemon gagal dijalankan. Buka Setelan › Lihat log');
+  if (r && r.ok) { if (!silent) toast('Daemon is running'); }
+  else toast((r && r.error) || 'Could not start the daemon. Open Settings › View log');
   S.polling = false; poll();
 }
 
@@ -491,15 +540,15 @@ async function runClean(btn, type) {
   const r = await api(type);
   await new Promise((res) => setTimeout(res, Math.max(0, 700 - (Date.now() - t0))));
   btn.classList.remove('is-busy'); btn.removeAttribute('aria-busy');
-  if (!r || !r.ok) { toast((r && r.error) || 'Gagal membersihkan'); return; }
+  if (!r || !r.ok) { toast((r && r.error) || 'Cleaning failed'); return; }
   if (type === 'ram') {
     const x = r.ram;
-    openSheet('RAM dibersihkan', resultHTML(x.freed, 'dibebaskan', [
-      [fmtKB(x.after), 'RAM tersedia'], [x.killed, 'aplikasi latar dihentikan']]), [{ label: 'Oke' }]);
+    openSheet('RAM cleared', resultHTML(x.freed, 'freed', [
+      [fmtKB(x.after), 'RAM available'], [x.killed, 'background apps stopped']]), [{ label: 'OK' }]);
   } else {
     const x = r.cache;
-    openSheet('Cache dibersihkan', resultHTML(x.freed, 'ruang kosong bertambah', [
-      [fmtKB(x.after), 'penyimpanan kosong'], ['Dalam', 'tanpa dalvik-cache']]), [{ label: 'Oke' }]);
+    openSheet('Cache cleared', resultHTML(x.freed, 'of storage freed', [
+      [fmtKB(x.after), 'free storage'], ['Deep', 'dalvik-cache untouched']]), [{ label: 'OK' }]);
   }
   poll();
 }
@@ -512,9 +561,9 @@ function resultHTML(kb, sub, grid) {
 
 async function showLog() {
   const t = await ctl('log', '200');
-  openSheet('Log daemon', `<pre class="log-box">${esc(t || 'Log kosong.')}</pre>`, [
-    { label: 'Hapus log', kind: 'secondary', onClick: async () => { await ctl('clearlog'); closeSheet(); toast('Log dihapus'); } },
-    { label: 'Tutup' },
+  openSheet('Daemon log', `<pre class="log-box">${esc(t || 'Log is empty.')}</pre>`, [
+    { label: 'Clear log', kind: 'secondary', onClick: async () => { await ctl('clearlog'); closeSheet(); toast('Log cleared'); } },
+    { label: 'Close' },
   ]);
   const b = $('#sheetBody'); b.scrollTop = b.scrollHeight;
 }
@@ -541,7 +590,7 @@ function wire() {
 
   $('#masterSwitch').addEventListener('change', async (e) => {
     const on = e.target.checked;
-    if (await setConf('ENABLED', on ? 1 : 0, on ? 'Mode Fokus aktif' : 'Mode Fokus dijeda, semua dicairkan')) setTimeout(poll, 900);
+    if (await setConf('ENABLED', on ? 1 : 0, on ? 'Focus Mode on' : 'Focus Mode paused, everything thawed')) setTimeout(poll, 900);
     else e.target.checked = !on;
   });
 
@@ -549,12 +598,12 @@ function wire() {
   $('#actCache').addEventListener('click', (e) => runClean(e.currentTarget, 'cache'));
   $('#actFreeze').addEventListener('click', async () => {
     const r = await api('freeze-now');
-    toast(r && r.ok ? 'Membekukan semua aplikasi latar…' : (r && r.error) || 'Daemon tidak merespons');
+    toast(r && r.ok ? 'Freezing all background apps…' : (r && r.error) || 'Daemon is not responding');
     setTimeout(poll, 1200);
   });
   $('#actThaw').addEventListener('click', async () => {
     const r = await api('thaw-now');
-    toast(r && r.ok ? `Dicairkan. Beku lagi setelah ${S.conf.GRACE || 8} detik` : (r && r.error) || 'Daemon tidak merespons');
+    toast(r && r.ok ? `Thawed. Freezing again after ${S.conf.GRACE || 8} seconds` : (r && r.error) || 'Daemon is not responding');
     setTimeout(poll, 1200);
   });
 
@@ -571,12 +620,22 @@ function wire() {
   });
   $('#suggestBtn').addEventListener('click', suggestSheet);
 
-  $$('.seg').forEach((seg) => {
+  $('#themeSeg').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (b) setTheme(b.dataset.v);
+  });
+  const stay = $('#stayWebui');
+  stay.closest('.row').hidden = !HAS_KSU;
+  try { stay.checked = localStorage.getItem('ry_stay_webui') === '1'; } catch { /* ignore */ }
+  stay.addEventListener('change', () => {
+    try { localStorage.setItem('ry_stay_webui', stay.checked ? '1' : '0'); } catch { /* ignore */ }
+    toast(stay.checked ? 'Staying in this WebUI' : 'The Ry Optimizer app will open automatically');
+  });
+  $$('.seg[data-key]').forEach((seg) => {
     seg.addEventListener('click', async (e) => {
       const b = e.target.closest('button'); if (!b || b.disabled) return;
       const prev = $('[aria-checked="true"]', seg);
       $$('button', seg).forEach((x) => x.setAttribute('aria-checked', x === b));
-      if (!(await setConf(seg.dataset.key, b.dataset.v, 'Setelan disimpan')) && prev) {
+      if (!(await setConf(seg.dataset.key, b.dataset.v, 'Setting saved')) && prev) {
         $$('button', seg).forEach((x) => x.setAttribute('aria-checked', x === prev));
       }
     });
@@ -590,11 +649,11 @@ function wire() {
     });
   });
   $$('input[type="checkbox"][data-key]').forEach((i) => i.addEventListener('change', async () => {
-    if (!(await setConf(i.dataset.key, i.checked ? 1 : 0, 'Setelan disimpan'))) i.checked = !i.checked;
+    if (!(await setConf(i.dataset.key, i.checked ? 1 : 0, 'Setting saved'))) i.checked = !i.checked;
   }));
   $$('input[type="range"][data-key]').forEach((i) => {
     i.addEventListener('input', () => rangeUI(i));
-    i.addEventListener('change', () => setConf(i.dataset.key, i.value, 'Setelan disimpan'));
+    i.addEventListener('change', () => setConf(i.dataset.key, i.value, 'Setting saved'));
   });
 
   $('#btnStart').addEventListener('click', () => startDaemon(false));
@@ -602,17 +661,17 @@ function wire() {
     const b = e.currentTarget;
     if (b.classList.contains('is-busy')) return;
     b.classList.add('is-busy');
-    toast('Merestart daemon…');
+    toast('Restarting daemon…');
     const r = await api('restart');
     b.classList.remove('is-busy');
-    toast(r && r.ok ? 'Daemon berjalan lagi' : (r && r.error) || 'Restart gagal, lihat log');
+    toast(r && r.ok ? 'Daemon is running again' : (r && r.error) || 'Restart failed, check the log');
     poll();
   });
   $('#btnLog').addEventListener('click', showLog);
-  $('#btnStop').addEventListener('click', () => openSheet('Hentikan daemon?',
-    '<p style="margin:0">Semua aplikasi dicairkan, profil game dan tweak kernel dikembalikan ke nilai asli. Daemon akan aktif lagi setelah reboot, atau tekan Restart daemon.</p>',
-    [{ label: 'Batal', kind: 'secondary' }, {
-      label: 'Stop', danger: true, onClick: async () => { closeSheet(); toast('Menghentikan…'); await api('stop'); toast('Daemon dihentikan'); poll(); },
+  $('#btnStop').addEventListener('click', () => openSheet('Stop the daemon?',
+    '<p style="margin:0">All apps are thawed, and the game profile and kernel tweaks are restored to their original values. The daemon starts again after a reboot, or when you tap Restart daemon.</p>',
+    [{ label: 'Cancel', kind: 'secondary' }, {
+      label: 'Stop', danger: true, onClick: async () => { closeSheet(); toast('Stopping…'); await api('stop'); toast('Daemon stopped'); poll(); },
     }]));
 
   $('#sheetClose').addEventListener('click', closeSheet);
@@ -620,10 +679,13 @@ function wire() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
   window.addEventListener('resize', debounce(() => { if (S.page === 'mon') drawCharts(); }, 150));
-  matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', () => S.page === 'mon' && drawCharts());
+  matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', () => { if (themePref() === 'auto') applyTheme('auto'); });
 }
 
 async function init() {
+  applyTheme(themePref());
+  $$('#themeSeg button').forEach((b) => b.setAttribute('aria-checked', b.dataset.v === themePref()));
+  if (await redirectToApp()) return;
   buildTicks();
   wire();
   const start = (location.hash || '#home').slice(1);
@@ -632,11 +694,12 @@ async function init() {
   await loadApps(true);
   await poll();
   setTimeout(poll, 600);
-  setInterval(poll, 2000);
+  // Home refreshes every 3 s, Monitor every 2 s (charts); nothing runs while hidden
+  setInterval(() => { S.tick++; if (S.tick % (S.page === 'mon' ? 2 : 3) === 0) poll(); }, 1000);
   if (['apps', 'mon', 'set'].includes(start)) go(start);
 }
 
-/* ---------------- Demo data (browser tanpa root) ---------------- */
+/* ---------------- Demo data (browser without root) ---------------- */
 const Mock = (() => {
   const conf = { ENABLED: '1', FREEZE_MODE: 'always', FREEZE_METHOD: 'auto', GRACE: '8', TICK: '4', PROTECT_MEDIA: '1', PROTECT_FGS: '0', THAW_INTERVAL: '0', GAME_PROFILE: 'balanced', GAME_BOOST_RAM: '1', KERNEL_TWEAK: '1', AUTO_RAM: '1', RAM_THRESHOLD: '15', AUTO_CACHE_HOURS: '12' };
   const pk = ['com.whatsapp', 'com.instagram.android', 'com.facebook.katana', 'com.discord', 'org.telegram.messenger', 'com.zhiliaoapp.musically',
@@ -647,7 +710,7 @@ const Mock = (() => {
   const running = new Set(pk.filter((_, i) => i % 3 !== 2));
   let frozen = new Set(['com.instagram.android', 'com.facebook.katana', 'com.zhiliaoapp.musically', 'com.shopee.id', 'com.tokopedia.tkpd', 'com.gojek.app', 'com.netflix.mediaclient', 'com.canva.editor', 'com.duolingo']);
   let stat = [180000, 2000, 90000, 900000, 3000, 0, 1200, 0], avail = 3400000, temp = 41000, tot = { ram: 1824000, cache: 3120000 }, t = 0;
-  const visible = ['com.mobile.legends'];
+  const visible = ['com.whatsapp'];
   const ok = '{"ok":true}';
   return {
     run(a) {
@@ -665,7 +728,7 @@ const Mock = (() => {
         case 'thaw-now': frozen = new Set(); return ok;
         case 'ram': { const f = 600000 + Math.random() * 500000; avail += f; tot.ram += f; return JSON.stringify({ ok: true, type: 'ram', ram: { before: avail - f, after: avail, freed: Math.round(f), killed: 11 } }); }
         case 'cache': { const f = 400000 + Math.random() * 900000; tot.cache += f; return JSON.stringify({ ok: true, type: 'cache', cache: { before: 52000000, after: 52000000 + f, freed: Math.round(f) } }); }
-        case 'log': return '12-07 10:01:22 Daemon mulai (pid 4821, metode am, mode always)\n12-07 10:01:30 Bekukan 14 proses\n12-07 10:04:02 Game terdeteksi: com.mobile.legends (profil balanced)\n12-07 10:04:02 Bekukan 3 proses';
+        case 'log': return '12-07 10:01:22 Daemon started (pid 4821, method am, mode always)\n12-07 10:01:30 Froze 14 processes\n12-07 10:04:02 Game detected: com.mobile.legends (profile balanced)\n12-07 10:04:02 Froze 3 processes';
         case 'live': {
           t++;
           const busy = 600 + Math.random() * 700;
@@ -678,7 +741,7 @@ const Mock = (() => {
             mem: { MemTotal: 7864320, MemAvailable: Math.round(avail), SwapTotal: 4194304, SwapFree: 2900000, Cached: 1900000, Buffers: 60000 },
             cpu: stat.map(Math.round), freq: [1785600, 1785600, 1324800, 2803200, 2419200, 2803200, 1996800, 3187200].map((f) => Math.round(f * (.55 + Math.random() * .45))),
             temp: Math.round(temp), bat: { cap: 78, temp: 352, status: 'Discharging', cur: -684000, volt: 4012000 }, gpu: Math.round(40 + Math.random() * 40),
-            frozen: on ? [...frozen] : [], frozenPids: on ? frozen.size * 2 + 3 : 0, visible, game: on ? 'com.mobile.legends' : '', uptime: 86400 + t * 2, load: '3.42', totals: tot,
+            frozen: on ? [...frozen] : [], frozenPids: on ? frozen.size * 2 + 3 : 0, visible, game: '', uptime: 86400 + t * 2, load: '3.42', totals: tot,
           });
         }
         default: return ok;
@@ -688,3 +751,10 @@ const Mock = (() => {
 })();
 
 init();
+
+/* Android back button (app): close the sheet, then go Home, then exit */
+window.ryBack = () => {
+  if (!$('#sheet').hidden) { closeSheet(); return true; }
+  if (S.page !== 'home') { go('home'); return true; }
+  return false;
+};

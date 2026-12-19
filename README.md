@@ -1,238 +1,239 @@
 <div align="center">
 
+<img src="docs/icon.svg" alt="Ry Optimizer logo" width="120" height="120">
+
 # Ry Optimizer
 
-**Kernel-level background freezer, game booster & deep cleaner untuk Android root**
+**Kernel-level background freezer, game booster and deep cleaner for rooted Android.**
 
-Hanya aplikasi yang sedang kamu pakai yang boleh bekerja. Sisanya dibekukan.
+Only the app you are using gets to run. Everything else is frozen until you need it.
+Comes with its own home-screen app, plus a WebUI for your root manager.
 
-[![Release](https://img.shields.io/github/v/release/Ryhandd/Ry-Optimizer?style=for-the-badge&color=67e8f9&labelColor=0b0f14)](https://github.com/Ryhandd/Ry-Optimizer/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/Ryhandd/Ry-Optimizer/total?style=for-the-badge&color=c6ff4a&labelColor=0b0f14)](https://github.com/Ryhandd/Ry-Optimizer/releases)
-![Android](https://img.shields.io/badge/Android-10%2B-3ddc84?style=for-the-badge&logo=android&logoColor=white&labelColor=0b0f14)
-![Root](https://img.shields.io/badge/Magisk%20%C2%B7%20KernelSU%20%C2%B7%20APatch-supported-a9b5c1?style=for-the-badge&labelColor=0b0f14)
+[![Latest release](https://img.shields.io/github/v/release/Ryhandd/Ry-Optimizer?label=release&color=67e8f9&labelColor=0b0f14)](https://github.com/Ryhandd/Ry-Optimizer/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Ryhandd/Ry-Optimizer/total?label=downloads&color=c6ff4a&labelColor=0b0f14)](https://github.com/Ryhandd/Ry-Optimizer/releases)
+![Android](https://img.shields.io/badge/Android-10%2B-3ddc84?logo=android&logoColor=white&labelColor=0b0f14)
+![Root](https://img.shields.io/badge/Magisk%20%C2%B7%20KernelSU%20%C2%B7%20APatch-supported-a9b5c1?labelColor=0b0f14)
 
-[**Download versi terbaru**](https://github.com/Ryhandd/Ry-Optimizer/releases/latest) · [Changelog](CHANGELOG.md) · [Laporkan masalah](https://github.com/Ryhandd/Ry-Optimizer/issues)
+[**⬇ Download the latest release**](https://github.com/Ryhandd/Ry-Optimizer/releases/latest) · [Features](#-features) · [Install](#-install) · [How it works](#%EF%B8%8F-how-it-works) · [FAQ](#-faq) · [Changelog](CHANGELOG.md)
 
 <br>
 
-<img src="docs/screenshots/home.png" width="23%" alt="Beranda">&nbsp;
-<img src="docs/screenshots/apps.png" width="23%" alt="Aplikasi">&nbsp;
+<img src="docs/screenshots/home.png" width="23%" alt="Home">&nbsp;
+<img src="docs/screenshots/apps.png" width="23%" alt="Apps">&nbsp;
 <img src="docs/screenshots/mon.png" width="23%" alt="Monitor">&nbsp;
-<img src="docs/screenshots/set.png" width="23%" alt="Setelan">
+<img src="docs/screenshots/set.png" width="23%" alt="Settings">
 
 </div>
 
 ---
 
-## Daftar isi
+## ✨ Features
 
-- [Fitur](#fitur)
-- [Kompatibilitas](#kompatibilitas)
-- [Instalasi](#instalasi)
-- [Cara kerja](#cara-kerja)
-- [Penggunaan](#penggunaan)
-- [Konfigurasi](#konfigurasi)
-- [Hal yang perlu diketahui](#hal-yang-perlu-diketahui)
-- [FAQ](#faq)
-- [Struktur proyek](#struktur-proyek)
-- [Membuat rilis](#membuat-rilis)
-
-## Fitur
-
-| | Fitur | Keterangan |
+| | Feature | What it does |
 |---|---|---|
-| ❄️ | **Freezer proses latar** | Aplikasi yang tidak tampil di layar dibekukan di level kernel. Split screen, jendela mengambang, PiP, dan layar lipat ikut terdeteksi. |
-| 🛡️ | **Pengecualian aplikasi** | Pilih aplikasi yang tetap jalan di latar (WhatsApp, Discord, musik, dan lainnya) langsung dari WebUI. |
-| 🎮 | **Profil game** | Scheduler memprioritaskan game, proses latar dibekukan seketika, mode performa Android dinyalakan. Semua dikembalikan saat keluar game. |
-| ⚡ | **Boost RAM** | Hentikan proses latar, `drop_caches`, dan `compact_memory`. |
-| ✨ | **Clear cache dalam** | Cache semua aplikasi di semua user, cache WebView, `Android/data/*/cache`, thumbnail, log, tombstone, ANR, dan sisa dexopt. dalvik-cache tidak disentuh. |
-| ⏱️ | **Otomatis** | Clear RAM saat RAM menipis, clear cache berkala saat layar mati. |
-| 🧩 | **Tweak kernel ringan** | Batasi CPU proses latar, matikan log dan statistik kernel yang tidak perlu. Semua nilai asli dicadangkan dan dikembalikan. |
-| 📊 | **Monitor real-time** | Grafik CPU, suhu, RAM, frekuensi per inti, GPU, baterai, dan daftar aplikasi yang sedang dibekukan. |
-| 🔄 | **Update dari manager** | Mendukung `updateJson`, jadi update muncul langsung di Magisk / KernelSU. |
+| ❄️ | **Background freezer** | Apps that are not on screen are frozen at kernel level. Split screen, floating windows, PiP and foldable screens are detected, so every app you can see keeps running. |
+| 🛡️ | **Protected apps** | Pick apps that must keep running in the background (WhatsApp, Discord, music, alarms, VPN) with one tap. |
+| 🎮 | **Game profile** | While a game is in use, the scheduler prioritizes it, background apps are frozen instantly and Android's performance mode is requested. Everything is restored when you leave the game. A floating window over the game keeps game mode on. |
+| 🎵 | **Smart protection** | Apps playing audio or showing media controls, voice calls, the keyboard, launcher, accessibility, autofill, default dialer/SMS, live wallpaper, active VPN and your root manager are never frozen. |
+| ⚡ | **Boost RAM** | Stops background apps, then `drop_caches` and `compact_memory`. |
+| 🧹 | **Deep cache clean** | Cache of every app for every user, WebView caches, `Android/data/*/cache`, thumbnails, logs, tombstones, ANR traces and unused dexopt files. dalvik-cache is never touched. |
+| ⏱️ | **Automation** | Clears RAM when it runs low and clears cache on a schedule while the screen is off. |
+| 🧩 | **Light kernel tweaks** | Limits background CPU and turns off unneeded kernel logging. Every original value is backed up and restored. |
+| 📊 | **Live monitor** | CPU, temperature, RAM, per-core frequency, GPU, battery and the list of frozen apps. |
+| 📱 | **Home-screen app** | A tiny app (about 50 KB) is installed with the module. Its icon follows your Material You colors, and the UI has Auto, Light and Dark themes. |
+| 🔄 | **One-tap updates** | Supports `updateJson`, so new versions show up right in your root manager. |
 
-Tidak ada perubahan pada tampilan sistem, overlay, atau partisi `/system`.
+Nothing in your system UI, overlays or the `/system` partition is changed.
 
-## Kompatibilitas
+<div align="center">
+<img src="docs/screenshots/home-game.png" width="30%" alt="Game mode">&nbsp;&nbsp;
+<img src="docs/screenshots/home-light.png" width="30%" alt="Light theme">
+<br><sub>Game mode switches the accent to green · Light theme</sub>
+</div>
 
-| Root | Instalasi | WebUI | Tombol Action |
-|---|:---:|:---:|:---:|
-| KernelSU | ✅ | ✅ bawaan | ✅ |
-| KernelSU Next | ✅ | ✅ bawaan | ✅ |
-| SukiSU Ultra | ✅ | ✅ bawaan | ✅ |
-| APatch | ✅ | ✅ bawaan | ✅ |
-| Magisk 20.4+ | ✅ | via [WebUI X](https://github.com/MMRLApp/WebUI-X-Portable) / MMRL / KsuWebUI | ✅ (Magisk 28+) |
+## 📦 Install
 
-- **Android:** 10 (API 29) ke atas. Metode freeze terbaik ada di Android 14+.
-- **Kernel:** apa saja. Fitur yang tidak didukung kernel otomatis dilewati.
+1. Download `Ry-Optimizer-vX.Y.Z.zip` from [Releases](https://github.com/Ryhandd/Ry-Optimizer/releases/latest).
+2. Open your root manager → **Modules** → **Install from storage** → pick the ZIP.
+3. The **Ry Optimizer** app appears on your home screen right away.
+4. Reboot.
+5. Open the app and protect the apps whose notifications matter to you.
 
-## Instalasi
+To update later, tap **Update** on Ry Optimizer in your root manager, then reboot.
 
-1. Download `Ry-Optimizer-vX.Y.Z.zip` dari [Releases](https://github.com/Ryhandd/Ry-Optimizer/releases/latest).
-2. Buka root manager → **Modul** → **Install dari penyimpanan** → pilih ZIP.
-3. Reboot.
-4. Buka WebUI modul, lalu kecualikan aplikasi yang notifikasinya penting.
+### Compatibility
 
-## Cara kerja
+| Root | Install | App | WebUI | Action button |
+|---|:---:|:---:|:---:|:---:|
+| KernelSU | ✅ | ✅ | ✅ built in | ✅ |
+| KernelSU Next | ✅ | ✅ | ✅ built in | ✅ |
+| SukiSU Ultra | ✅ | ✅ | ✅ built in | ✅ |
+| APatch | ✅ | ✅ | ✅ built in | ✅ |
+| Magisk 20.4+ | ✅ | ✅ | via [WebUI X](https://github.com/MMRLApp/WebUI-X-Portable) / MMRL / KsuWebUI | ✅ (Magisk 28+) |
+
+- **Android:** 10 (API 29) or newer. The best freeze method needs Android 14+.
+- **Kernel:** any. Features your kernel doesn't support are skipped automatically.
+- The app needs **no root permission** of its own, so there is nothing to grant in your root manager.
+
+## ⚙️ How it works
 
 ```mermaid
 flowchart LR
-    A[Event ganti aplikasi<br/>wm_set_resumed_activity] --> C{Daemon}
-    B[Tick berkala] --> C
-    C --> D[Baca aplikasi<br/>yang tampil di layar]
-    D --> E{Terlihat / dikecualikan /<br/>dilindungi?}
-    E -- ya --> F[Cairkan]
-    E -- tidak, lewat jeda --> G[Bekukan]
-    D --> H{Game terbuka?}
-    H -- ya --> I[Profil game ON]
-    H -- tidak --> J[Profil dikembalikan]
+    A[App switch event<br/>wm_set_resumed_activity] --> C{Daemon}
+    B[Periodic tick] --> C
+    C --> D[Read apps<br/>on screen]
+    D --> E{Visible / protected /<br/>playing media?}
+    E -- yes --> F[Thaw]
+    E -- no, after grace --> G[Freeze]
+    D --> H{Game in use?}
+    H -- yes --> I[Game profile ON]
+    H -- no --> J[Profile restored]
 ```
 
-Daemon memilih metode freeze paling aman yang tersedia:
+The daemon picks the safest freeze method your device supports:
 
-| Metode | Kapan dipakai | Keterangan |
+| Method | Used on | Notes |
 |---|---|---|
-| **ActivityManager** | Android 14+ | Freezer bawaan Android (`cmd activity freeze --sticky`): cgroup + binder freeze. Paling aman. |
-| **cgroup v2** | Kernel dengan `cgroup.freeze` | Membekukan cgroup `uid_X` milik aplikasi. |
-| **SIGSTOP** | Cadangan | `SIGSTOP` / `SIGCONT` per proses. |
+| **ActivityManager** | Android 14+ | Android's own freezer (`cmd activity freeze --sticky`): cgroup + binder freeze. Safest. |
+| **cgroup v2** | Kernels with `cgroup.freeze` | Freezes the app's `uid_X` cgroup. |
+| **SIGSTOP** | Fallback | `SIGSTOP` / `SIGCONT` per process. |
 
-**Selalu dilindungi otomatis:** root manager & host WebUI, keyboard aktif, launcher, layanan aksesibilitas, autofill, aplikasi telepon dan SMS default, live wallpaper, VPN aktif, dan pemutar media yang sedang memutar.
+A watchdog restarts the daemon if anything ever kills it, and the app talks to the module through a tiny local service that only accepts Ry Optimizer commands from the Ry Optimizer app.
 
-## Penggunaan
+## 🕹️ Usage
 
-### WebUI
+### App and WebUI
 
-| Halaman | Isi |
+| Page | What's there |
 |---|---|
-| **Beranda** | Saklar Mode Fokus, jumlah aplikasi beku, aplikasi aktif, CPU/RAM/suhu, baterai, aksi cepat |
-| **Aplikasi** | Cari aplikasi, filter (berjalan, beku, dikecualikan, game), tandai pengecualian 🛡️ atau game 🎮 |
-| **Monitor** | Grafik real-time, frekuensi per inti, memori, daftar proses beku, info perangkat |
-| **Setelan** | Semua opsi di bawah, restart daemon, lihat log |
+| **Home** | Focus Mode switch, frozen app count, app in use, CPU/RAM/temperature, battery, quick actions |
+| **Apps** | Search, filters (running, frozen, protected, games), protect 🛡️ or mark as game 🎮 |
+| **Monitor** | Live charts, per-core frequency, memory, frozen processes, device info |
+| **Settings** | Every option below, theme, restart daemon, view log |
+
+The WebUI button in KernelSU / KSU Next / APatch opens the app. Turn on **Stay in this WebUI** in Settings if you prefer the WebUI.
 
 ### Terminal
 
 ```sh
-su -c sh /data/adb/modules/ry_optimizer/scripts/ctl.sh <perintah>
+su -c sh /data/adb/modules/ry_optimizer/scripts/ctl.sh <command>
 ```
 
-| Perintah | Fungsi |
+| Command | Does |
 |---|---|
-| `start` / `stop` / `restart` | Kontrol daemon (`stop` mencairkan semua aplikasi) |
-| `ram` / `cache` / `all` | Boost RAM, clear cache, atau keduanya |
-| `freeze-now` / `thaw-now` | Bekukan sekarang / cairkan sementara |
-| `wl-add <pkg>` / `wl-del <pkg>` | Tambah / hapus pengecualian |
-| `game-add <pkg>` / `game-del <pkg>` | Tambah / hapus daftar game |
-| `set <KUNCI> <nilai>` | Ubah setelan |
-| `live` / `info` / `apps` / `conf` | Data status dalam JSON |
-| `log` | Lihat log daemon |
+| `start` / `stop` / `restart` | Control the daemon (`stop` thaws every app) |
+| `ram` / `cache` / `all` | Boost RAM, clear cache, or both |
+| `freeze-now` / `thaw-now` | Freeze now / thaw briefly |
+| `wl-add <pkg>` / `wl-del <pkg>` | Add / remove a protected app |
+| `game-add <pkg>` / `game-del <pkg>` | Add / remove a game |
+| `set <KEY> <value>` | Change a setting |
+| `live` / `info` / `apps` / `conf` | Status as JSON |
+| `log` | Show the daemon log |
 
-## Konfigurasi
+## 🔧 Configuration
 
-Disimpan di `/data/adb/ry_optimizer/config.conf` dan tetap ada saat modul di-update.
+Stored in `/data/adb/ry_optimizer/config.conf` and kept across module updates.
 
-| Kunci | Default | Keterangan |
+| Key | Default | Meaning |
 |---|---|---|
-| `ENABLED` | `1` | Saklar utama Mode Fokus |
-| `FREEZE_MODE` | `always` | `always`, `game` (hanya saat main game), `off` |
+| `ENABLED` | `1` | Focus Mode master switch |
+| `FREEZE_MODE` | `always` | `always`, `game` (only while gaming), `off` |
 | `FREEZE_METHOD` | `auto` | `auto`, `am`, `cgroup`, `signal` |
-| `GRACE` | `8` | Detik sebelum aplikasi yang ditinggalkan dibekukan (0 saat game) |
-| `TICK` | `4` | Interval pengecekan cadangan, detik |
-| `PROTECT_MEDIA` | `1` | Jangan bekukan pemutar media yang sedang memutar |
-| `PROTECT_FGS` | `0` | Jangan bekukan aplikasi dengan foreground service aktif |
-| `THAW_INTERVAL` | `0` | Cairkan semua tiap N menit agar notifikasi masuk (0 = mati) |
+| `GRACE` | `8` | Seconds before a left app is frozen (0 while gaming) |
+| `TICK` | `4` | Fallback check interval, seconds |
+| `PROTECT_MEDIA` | `1` | Never freeze apps playing audio or showing media controls |
+| `PROTECT_FGS` | `0` | Never freeze apps with a foreground service |
+| `THAW_INTERVAL` | `0` | Thaw everything every N minutes so notifications arrive (0 = off) |
 | `GAME_PROFILE` | `balanced` | `off`, `balanced`, `max` |
-| `GAME_BOOST_RAM` | `1` | Boost RAM otomatis saat game dibuka |
-| `KERNEL_TWEAK` | `1` | Tweak kernel ringan |
+| `GAME_BOOST_RAM` | `1` | Boost RAM when a game starts |
+| `KERNEL_TWEAK` | `1` | Light kernel tweaks |
 | `AUTO_RAM` | `1` | Auto clear RAM |
-| `RAM_THRESHOLD` | `15` | Ambang RAM tersedia (%) untuk auto clear |
-| `AUTO_CACHE_HOURS` | `12` | Auto clear cache tiap N jam saat layar mati (0 = mati) |
+| `RAM_THRESHOLD` | `15` | Available RAM (%) that triggers auto clear |
+| `AUTO_CACHE_HOURS` | `12` | Auto clear cache every N hours while the screen is off (0 = off) |
 
-File lain: `whitelist.txt` (pengecualian), `games.txt` (daftar game), `ryopt.log` (log).
+Other files: `whitelist.txt` (protected apps), `games.txt` (games), `ryopt.log` (log).
 
-## Hal yang perlu diketahui
+## ⚠️ Good to know
 
 > [!IMPORTANT]
-> Aplikasi yang dibekukan **tidak menerima notifikasi** sampai dibuka lagi. Kecualikan aplikasi chat, atau nyalakan **Pencairan berkala**.
+> A frozen app **does not receive notifications** until you open it. Protect your chat apps, or turn on **Periodic thaw**.
 
 > [!WARNING]
-> **Alarm dari aplikasi pihak ketiga** tidak berbunyi jika aplikasinya beku. Kecualikan aplikasi alarm tersebut. Jam bawaan sistem tetap aman.
+> **Alarms from third-party apps** won't ring while the app is frozen. Protect that alarm app. The built-in clock app is always safe.
 
-- Membekukan menghemat **CPU dan baterai**, bukan RAM. Untuk RAM, pakai **Boost RAM**.
-- Profil **Maksimal** memakai governor `performance`, jadi HP lebih panas dan bisa throttle lebih cepat. **Seimbang** lebih cocok untuk sesi panjang.
-- Metode `cgroup`/`SIGSTOP` (Android 13 ke bawah) tidak membekukan binder. Jika ada aplikasi yang macet saat berinteraksi dengan aplikasi beku, kecualikan aplikasi itu.
+- Freezing saves **CPU and battery**, not RAM. For RAM, use **Boost RAM**.
+- The **Max** game profile uses the `performance` governor, so the phone runs hotter and may throttle sooner. **Balanced** is better for long sessions.
+- The `cgroup` / `SIGSTOP` methods (Android 13 and older) don't freeze binder. If an app hangs while talking to a frozen app, protect it.
 
-## FAQ
+## ❓ FAQ
 
 <details>
-<summary><b>Apakah modul ini mengubah UI atau file sistem?</b></summary>
+<summary><b>Does it change my UI or system files?</b></summary>
 
-Tidak. Modul tidak memasang overlay dan tidak menyentuh `/system`. Semua kerja dilakukan oleh daemon lewat cgroup, ActivityManager, dan nilai kernel yang bisa dikembalikan.
+No. It installs no overlays and never touches `/system`. Everything is done by a daemon through cgroups, ActivityManager and kernel values that are restored when you turn it off.
 </details>
 
 <details>
-<summary><b>Bagaimana cara mengembalikan semuanya?</b></summary>
+<summary><b>How do I undo everything?</b></summary>
 
-Tekan **Stop & cairkan semua** di Setelan, atau nonaktifkan/hapus modul. Saat modul dihapus, semua aplikasi dicairkan, nilai kernel dikembalikan, dan folder data dihapus.
+Tap **Stop & thaw all** in Settings, or disable/remove the module. Removing the module thaws every app, restores kernel values, deletes its data folder and uninstalls the app.
 </details>
 
 <details>
-<summary><b>Kenapa aplikasi butuh sepersekian detik saat dibuka lagi?</b></summary>
+<summary><b>The app says "Ry Optimizer service is not running".</b></summary>
 
-Daemon mencairkan aplikasi begitu sistem melaporkan aplikasi itu dibuka. Biasanya tidak terasa; kalau terasa, kecualikan aplikasi itu.
+Reboot once after installing or updating the module. The service starts at boot.
 </details>
 
 <details>
-<summary><b>Game saya tidak terdeteksi.</b></summary>
+<summary><b>My game isn't detected.</b></summary>
 
-Buka halaman **Aplikasi** dan tekan ikon 🎮 pada game tersebut.
+Open **Apps** and tap the 🎮 icon on that game.
 </details>
 
 <details>
-<summary><b>Ada masalah, apa yang harus dikirim?</b></summary>
+<summary><b>Something is wrong. What should I send?</b></summary>
 
-Buka **Setelan → Lihat log**, lalu lampirkan isinya beserta model HP, versi Android, dan root manager di [Issues](https://github.com/Ryhandd/Ry-Optimizer/issues).
+Open **Settings → View log** and attach it, with your phone model, Android version and root manager, in [Issues](https://github.com/Ryhandd/Ry-Optimizer/issues).
 </details>
 
-## Struktur proyek
+## 🗂️ Project structure
 
 ```
 Ry-Optimizer/
-├── META-INF/               # installer Magisk
-├── customize.sh            # skrip instalasi
-├── service.sh              # menyalakan daemon setelah boot
-├── action.sh               # tombol Action: Boost RAM
-├── uninstall.sh            # cairkan semua & bersihkan data
+├── META-INF/               # Magisk installer
+├── customize.sh            # install script (also installs the app)
+├── service.sh              # starts the daemon after boot
+├── action.sh               # Action button: Boost RAM
+├── uninstall.sh            # thaw everything, remove data & app
 ├── module.prop
-├── update.json             # info update untuk root manager
-├── defaults/               # config, daftar game & pengecualian awal
+├── update.json             # update info for root managers
+├── apk/RyOptimizer.apk     # the home-screen app (built from android/)
+├── android/                # app source: one Activity + WebView, no dependencies
+├── defaults/               # default config, games & protected apps
 ├── scripts/
-│   ├── daemon.sh           # daemon utama (event + tick)
-│   ├── watchdog.sh         # menyalakan ulang daemon bila mati
-│   ├── tick.awk            # mesin keputusan freeze/thaw
-│   ├── common.sh           # deteksi layar, freeze, thaw
-│   ├── perf.sh             # profil game & tweak kernel
-│   ├── clean.sh            # Boost RAM & clear cache
-│   ├── status.sh           # data JSON untuk WebUI
-│   └── ctl.sh              # antarmuka perintah
-└── webroot/                # WebUI (HTML, CSS, JS tanpa dependensi)
+│   ├── daemon.sh           # main daemon (events + tick)
+│   ├── watchdog.sh         # restarts the daemon if it dies
+│   ├── bridge.sh           # local service used by the app
+│   ├── tick.awk            # freeze/thaw decision engine
+│   ├── common.sh           # screen detection, freeze, thaw
+│   ├── perf.sh             # game profile & kernel tweaks
+│   ├── clean.sh            # Boost RAM & cache clean
+│   ├── status.sh           # JSON data for the UI
+│   └── ctl.sh              # command interface
+└── webroot/                # UI (HTML, CSS, JS, no dependencies)
 ```
 
-## Membuat rilis
+## 🛠️ Building and releasing
 
-1. Naikkan `version` dan `versionCode` di `module.prop` dan `update.json`, lalu tambahkan catatan di `CHANGELOG.md` dengan judul `## vX.Y.Z`.
-2. Commit, lalu buat dan push tag yang sama dengan versi:
-   ```sh
-   git tag v1.0.1
-   git push origin main --tags
-   ```
-3. GitHub Actions membangun ZIP dan menerbitkannya di Releases secara otomatis, lengkap dengan catatan dari changelog.
-
-Build lokal di Windows: `powershell -ExecutionPolicy Bypass -File build.ps1` → `dist/`.
+- **App:** `bash android/build.sh` (Android SDK 36 + JDK 17, no Gradle). Output: `apk/RyOptimizer.apk`.
+- **Module ZIP (Windows):** `powershell -ExecutionPolicy Bypass -File build.ps1` → `dist/`.
+- **Release:** bump `version` / `versionCode` in `module.prop` and `update.json`, add a `## vX.Y.Z` entry to `CHANGELOG.md`, commit, then push a matching tag (`git tag vX.Y.Z && git push origin main --tags`). GitHub Actions builds the ZIP and publishes the release.
 
 ---
 
 <div align="center">
 
-Dibuat oleh **[Ryhandd](https://github.com/Ryhandd)** · Kalau modul ini membantu, beri ⭐ di repo ini.
+Made by **[Ryhandd](https://github.com/Ryhandd)** · If Ry Optimizer helps you, a ⭐ on this repo means a lot.
 
 </div>

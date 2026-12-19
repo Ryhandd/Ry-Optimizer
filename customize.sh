@@ -3,36 +3,27 @@
 SKIPUNZIP=0
 
 VER=$(sed -n 's/^version=//p' "$MODPATH/module.prop")
+APP=com.ryhandd.ryoptimizer
+# Plain, short lines only (ASCII, no boxes): looks the same on every screen size and DPI
 p() { ui_print "$1"; }
-step() { ui_print "  ▸ $1"; sleep 0.05; }
-ok() { ui_print "    ✓ $1"; }
-info() { ui_print "    · $1"; }
-section() {
-  # Judul bagian dengan garis sepanjang 38 kolom
-  l=$(printf '%s' "$1" | wc -c); n=$((33 - l)); line=""
-  while [ $n -gt 0 ]; do line="$line─"; n=$((n - 1)); done
-  ui_print " "; ui_print "  ── $1 $line"
-}
+step() { ui_print "- $1"; }
+ok() { ui_print "  $1"; }
+warn() { ui_print "! $1"; }
+info() { ui_print "  $1"; }
+section() { ui_print " "; ui_print "[ $1 ]"; }
 
 p " "
-p "  ╭────────────────────────────────────╮"
-p "  │                                    │"
-p "  │     R Y   O P T I M I Z E R        │"
-p "  │     ───────────────────────        │"
-p "  │     kernel freezer · game boost    │"
-p "  │     deep cleaner · webui           │"
-p "  │                                    │"
-p "  ╰────────────────────────────────────╯"
-p "     versi $VER  ·  by Ryhandd"
-p "     github.com/Ryhandd/Ry-Optimizer"
+p "Ry Optimizer $VER"
+p "by Ryhandd"
+p "github.com/Ryhandd/Ry-Optimizer"
 
-# ---------- Perangkat ----------
-section "Perangkat"
+# ---------- Device ----------
+section "Device"
 info "Model   : $(getprop ro.product.brand) $(getprop ro.product.model)"
 info "Android : $(getprop ro.build.version.release) (API $API)"
 info "Kernel  : $(uname -r | cut -d- -f1)"
 if [ "$KSU" = true ]; then
-  if [ "$KSU_NEXT" = true ]; then ROOT="KernelSU Next"; else ROOT="KernelSU"; fi
+  if [ "$KSU_NEXT" = true ] || /data/adb/ksud --help 2>/dev/null | head -n 1 | grep -qi next; then ROOT="KernelSU Next"; else ROOT="KernelSU"; fi
   info "Root    : $ROOT ($KSU_VER_CODE)"
 elif [ "$APATCH" = true ]; then
   ROOT="APatch"; info "Root    : APatch ($APATCH_VER_CODE)"
@@ -42,35 +33,35 @@ fi
 
 if [ "$API" -lt 29 ]; then
   p " "
-  p "  ✗ Butuh Android 10 (API 29) atau lebih baru."
-  abort "    Instalasi dibatalkan."
+  p "! Requires Android 10 (API 29) or newer."
+  abort "! Installation cancelled."
 fi
 
-# ---------- Kompatibilitas ----------
-section "Kompatibilitas"
+# ---------- Compatibility ----------
+section "Compatibility"
 AM=0; CG=0
 [ "$API" -ge 34 ] && AM=1
 ls /sys/fs/cgroup/uid_*/cgroup.freeze >/dev/null 2>&1 && CG=1
-[ $AM = 1 ] && ok "ActivityManager freezer   (Android 14+)"
-[ $CG = 1 ] && ok "cgroup v2 freezer         (kernel)"
-ok "SIGSTOP freezer           (cadangan)"
-[ -d /dev/cpuctl/top-app ] && ok "uclamp scheduler          (profil game)"
-[ -d /dev/stune/top-app ] && ok "schedtune boost           (profil game)"
+[ $AM = 1 ] && ok "ActivityManager freezer"
+[ $CG = 1 ] && ok "cgroup v2 freezer"
+ok "SIGSTOP freezer (fallback)"
+[ -d /dev/cpuctl/top-app ] && ok "uclamp scheduler"
+[ -d /dev/stune/top-app ] && ok "schedtune boost"
 if [ $AM = 1 ]; then METHOD="ActivityManager"; elif [ $CG = 1 ]; then METHOD="cgroup v2"; else METHOD="SIGSTOP"; fi
-info "Metode yang dipakai: $METHOD"
+info "Freeze method: $METHOD"
 
-# ---------- Pemasangan ----------
-section "Pemasangan"
+# ---------- Install ----------
+section "Install"
 DATA=/data/adb/ry_optimizer
-step "Menyiapkan folder data"
+step "Preparing the data folder"
 mkdir -p "$DATA/state"
 
 if [ ! -f "$DATA/config.conf" ]; then
-  step "Membuat konfigurasi default"
+  step "Creating the default config"
   cp "$MODPATH/defaults/config.conf" "$DATA/config.conf"
 else
-  step "Mempertahankan setelan lama"
-  # Tambahkan kunci baru dari versi ini tanpa menimpa setelan lama
+  step "Keeping your current settings"
+  # Add keys introduced in this version without touching existing settings
   grep -E '^[A-Z_]+=' "$MODPATH/defaults/config.conf" | while IFS== read -r k v; do
     grep -q "^$k=" "$DATA/config.conf" || echo "$k=$v" >> "$DATA/config.conf"
   done
@@ -79,31 +70,67 @@ fi
 [ -f "$DATA/games.txt" ] || cp "$MODPATH/defaults/games.txt" "$DATA/games.txt"
 GN=$(grep -cvE '^(#|$)' "$DATA/games.txt")
 WN=$(grep -cvE '^(#|$)' "$DATA/whitelist.txt")
-step "Daftar game: $GN  ·  pengecualian: $WN"
+step "Games: $GN, protected apps: $WN"
 
-step "Mengatur izin file"
+step "Setting file permissions"
 set_perm_recursive "$MODPATH" 0 0 0755 0644
 set_perm_recursive "$MODPATH/scripts" 0 0 0755 0755
 for f in service.sh action.sh uninstall.sh; do
   [ -f "$MODPATH/$f" ] && set_perm "$MODPATH/$f" 0 0 0755
 done
-ok "Semua file terpasang"
+ok "Module files installed"
 
-# ---------- Selesai ----------
-section "Cara pakai"
-if [ "$ROOT" = "Magisk" ]; then
-  info "WebUI  : buka lewat WebUI X / MMRL / KsuWebUI"
-else
-  info "WebUI  : tab Modul → Ry Optimizer → ikon WebUI"
+# ---------- App ----------
+section "App"
+APK="$MODPATH/apk/RyOptimizer.apk"
+app_install() {
+  TMP=/data/local/tmp/ry_optimizer.apk
+  cp -f "$APK" "$TMP" && chmod 644 "$TMP"
+  r=$(pm install -r "$TMP" 2>&1)
+  case "$r" in
+    *Success*) ;;
+    *UPDATE_INCOMPATIBLE*|*SIGNATURE*|*VERSION_DOWNGRADE*)
+      # Different signature or newer test build: reinstall cleanly
+      pm uninstall "$APP" >/dev/null 2>&1
+      r=$(pm install -r "$TMP" 2>&1) ;;
+    *)
+      # Some ROMs block installs from a file path: stream it instead
+      r=$(cat "$TMP" | pm install -r -S "$(wc -c < "$TMP")" 2>&1) ;;
+  esac
+  rm -f "$TMP"
+  case "$r" in *Success*) return 0 ;; esac
+  warn "$(echo "$r" | tail -n 1)"
+  return 1
+}
+if [ -f "$APK" ]; then
+  step "Installing the Ry Optimizer app"
+  if app_install; then
+    ok "Done. Ry Optimizer is on your home screen."
+    # Start the app's root service now so the app works before the reboot
+    if [ -d "/data/data/$APP" ]; then
+      ( MODDIR="$MODPATH" setsid sh "$MODPATH/scripts/bridge.sh" serve </dev/null >/dev/null 2>&1 & ) 2>/dev/null
+    fi
+  else
+    warn "Could not install the app."
+    info "Install apk/RyOptimizer.apk from the"
+    info "module zip manually, or use the WebUI."
+  fi
 fi
-info "Action : tombol Action = Boost RAM cepat"
-info "Tips   : kecualikan aplikasi chat & alarm"
-p "               agar notifikasinya tetap masuk"
-info "Repo   : github.com/Ryhandd/Ry-Optimizer"
+
+# ---------- How to use ----------
+section "How to use"
+info "Open Ry Optimizer from your home screen."
+if [ "$ROOT" = "Magisk" ]; then
+  info "Also works in WebUI X / MMRL / KsuWebUI."
+else
+  info "The WebUI button in your root manager"
+  info "opens the app too."
+fi
+info "Action button = quick RAM boost."
+info "Tip: protect chat & alarm apps so their"
+info "notifications keep arriving."
 
 p " "
-p "  ╭────────────────────────────────────╮"
-p "  │   ✓ Selesai! Reboot HP kamu untuk  │"
-p "  │     mengaktifkan Ry Optimizer.     │"
-p "  ╰────────────────────────────────────╯"
+p "Done! Reboot your phone to activate"
+p "Ry Optimizer."
 p " "

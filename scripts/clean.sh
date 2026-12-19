@@ -1,7 +1,7 @@
 #!/system/bin/sh
-# Ry Optimizer - clear RAM & cache dalam
-# Pemakaian: clean.sh ram|cache|all [quiet]
-# Keluaran JSON satu baris: {"ok":true,"type":"ram","before":KB,"after":KB,"freed":KB,"killed":N}
+# Ry Optimizer - clear RAM & deep cache clean
+# Usage: clean.sh ram|cache|all [quiet]
+# Prints one line of JSON: {"ok":true,"type":"ram","before":KB,"after":KB,"freed":KB,"killed":N}
 
 MODDIR=${0%/*}; MODDIR=${MODDIR%/scripts}
 . "$MODDIR/scripts/common.sh"
@@ -9,16 +9,16 @@ MODDIR=${0%/*}; MODDIR=${MODDIR%/scripts}
 TYPE=${1:-all}
 QUIET=$2
 
-# Jangan biarkan dua pembersihan jalan bersamaan
+# Never run two cleanups at once
 LOCK=$STATE/clean.lock
 if [ -f "$LOCK" ] && pid_is "$(cat "$LOCK" 2>/dev/null)" clean.sh; then
-  echo '{"ok":false,"error":"Pembersihan lain sedang berjalan"}'
+  echo '{"ok":false,"error":"Another cleanup is already running"}'
   exit 0
 fi
 echo $$ > "$LOCK"
 trap 'rm -f "$LOCK"' EXIT
 
-# Daftar terlihat dibuat satu string agar pengecekan tanpa proses baru (cepat)
+# Visible list as one string, so checks need no extra processes (fast)
 VIS=" $(visible_pkgs | tr '\n' ' ') "
 in_vis() { case "$VIS" in *" $1 "*) return 0 ;; esac; return 1; }
 
@@ -27,7 +27,7 @@ hist() { echo "$(date +%s) $1 $2" >> "$STATE/history"; tail -n 50 "$STATE/histor
 clean_ram() {
   before=$(mem_avail_kb); before=${before:-0}
   [ -s "$STATE/pkgs" ] || refresh_pkgs force
-  # Hentikan proses latar aplikasi pengguna (bukan yang terlihat / dikecualikan / dilindungi)
+  # Stop background user apps (not visible / protected / auto-protected ones)
   killed=0
   for p in $(ps -A -o NAME 2>/dev/null | $AWK '
       FILENAME==ARGV[1] { t[$1]=1; next }
@@ -39,7 +39,7 @@ clean_ram() {
     in_vis "$p" && continue
     cmd activity kill "$p" >/dev/null 2>&1 && killed=$((killed + 1))
   done
-  # Kernel: buang page cache/dentry/inode, lalu padatkan memori
+  # Kernel: drop page cache/dentries/inodes, then compact memory
   sync
   { echo 3 > /proc/sys/vm/drop_caches; } 2>/dev/null
   { echo 1 > /proc/sys/vm/compact_memory; } 2>/dev/null
@@ -47,44 +47,52 @@ clean_ram() {
   after=$(mem_avail_kb); after=${after:-0}
   freed=$((after - before)); [ $freed -lt 0 ] && freed=0
   hist ram "$freed"
-  [ "$QUIET" = quiet ] || log "Clear RAM: $killed app dihentikan, +$((freed / 1024)) MB"
+  [ "$QUIET" = quiet ] || log "Clear RAM: $killed apps stopped, +$((freed / 1024)) MB"
   RAM_JSON="\"ram\":{\"before\":$before,\"after\":$after,\"freed\":$freed,\"killed\":$killed}"
 }
 
-wipe() { # hapus isi folder, bukan foldernya
-  [ -d "$1" ] || return 0
-  rm -rf "$1"/* "$1"/.[!.]* 2>/dev/null
+# wipe <dir>... : delete the CONTENTS of each dir (not the dir itself). Checks use
+# shell builtins only and everything is removed by a single rm process. Empty
+# dirs spawn no process at all, so repeat cleanups are instant.
+wipe() {
+  _n=$#
+  while [ $_n -gt 0 ]; do
+    _d=$1; shift; _n=$((_n - 1))
+    [ -d "$_d" ] || continue
+    for _f in "$_d"/* "$_d"/.[!.]*; do
+      [ -e "$_f" ] || [ -L "$_f" ] || continue
+      set -- "$@" "$_f"
+    done
+  done
+  [ $# -gt 0 ] && rm -rf "$@" 2>/dev/null
+  return 0
 }
 
 clean_cache() {
   before=$(data_free_kb); before=${before:-0}
-  # 1. API sistem: minta Android membuang semua cache aplikasi
+  # 1. System API: ask Android to trim every app cache
   cmd package trim-caches 999999999999999 >/dev/null 2>&1
-  # 2. ART: hapus artefak dexopt yang sudah tidak terpakai (Android 14+, aman)
-  cmd package art cleanup >/dev/null 2>&1
+  # 2. ART: remove unused dexopt artifacts (Android 14+, safe).
+  #    Can take tens of seconds, so it runs in the background and results show right away.
+  ( cmd package art cleanup </dev/null >/dev/null 2>&1 & )
 
   RUNP=" $(ps -A -o NAME 2>/dev/null | sed 's/:.*//' | sort -u | tr '\n' ' ') "
 
-  # 3. Cache internal & device-protected setiap aplikasi, semua user
+  # 3. Internal & device-protected cache of every app, all users
   for d in /data/user/*/* /data/user_de/*/*; do
     [ -d "$d" ] || continue
     p=${d##*/}
     in_vis "$p" && continue
-    wipe "$d/cache"
-    # code_cache & cache WebView sedang dipakai aplikasi yang hidup: lewati agar tidak crash
-    case "$RUNP" in *" $p "*) continue ;; esac
-    wipe "$d/code_cache"
-    wipe "$d/app_webview/Cache"
-    wipe "$d/app_webview/Default/Cache"
-    wipe "$d/app_webview/Default/Code Cache"
-    wipe "$d/app_webview/Default/GPUCache"
-    wipe "$d/app_chrome/Default/Cache"
-    wipe "$d/app_chrome/Default/Code Cache"
-    wipe "$d/app_chrome/Default/GPUCache"
-    wipe "$d/files/.cache"
+    # code_cache & WebView caches are in use by running apps: skip them to avoid crashes
+    case "$RUNP" in
+      *" $p "*) wipe "$d/cache" "$d/files/.cache" ;;
+      *) wipe "$d/cache" "$d/files/.cache" "$d/code_cache" \
+           "$d/app_webview/Cache" "$d/app_webview/Default/Cache" "$d/app_webview/Default/Code Cache" "$d/app_webview/Default/GPUCache" \
+           "$d/app_chrome/Default/Cache" "$d/app_chrome/Default/Code Cache" "$d/app_chrome/Default/GPUCache" ;;
+    esac
   done
 
-  # 4. Cache eksternal (Android/data/*/cache) & thumbnail
+  # 4. External cache (Android/data/*/cache) & thumbnails
   for u in /data/media/*; do
     [ -d "$u/Android/data" ] || continue
     for d in "$u"/Android/data/*; do
@@ -92,13 +100,10 @@ clean_cache() {
       in_vis "$p" && continue
       wipe "$d/cache"
     done
-    wipe "$u/DCIM/.thumbnails"
-    wipe "$u/Pictures/.thumbnails"
-    wipe "$u/Movies/.thumbnails"
-    wipe "$u/Music/.thumbnails"
+    wipe "$u/DCIM/.thumbnails" "$u/Pictures/.thumbnails" "$u/Movies/.thumbnails" "$u/Music/.thumbnails"
   done
 
-  # 5. Log & sisa sistem yang tidak terpakai
+  # 5. Logs & unused system leftovers
   wipe /data/system/dropbox
   wipe /data/tombstones
   wipe /data/anr
@@ -121,7 +126,7 @@ case "$TYPE" in
   ram) clean_ram ;;
   cache) clean_cache ;;
   all) clean_ram; clean_cache ;;
-  *) echo '{"ok":false,"error":"tipe tidak dikenal"}'; exit 0 ;;
+  *) echo '{"ok":false,"error":"unknown type"}'; exit 0 ;;
 esac
 
 out="{\"ok\":true,\"type\":\"$TYPE\""

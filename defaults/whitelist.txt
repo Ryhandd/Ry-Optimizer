@@ -1,2 +1,2 @@
-# Aplikasi yang TIDAK akan dibekukan (satu package per baris)
+# Apps that are NEVER frozen (one package per line)
 com.termux

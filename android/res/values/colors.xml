@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Icon colors for Android 10-11 (Android 12+ uses the user's theme colors, see values-v31) -->
+    <color name="ic_bg">#0B141A</color>
+    <color name="ic_hex">#1B3B47</color>
+    <color name="ic_line">#67E8F9</color>
+    <color name="ic_r">#F2F7FA</color>
+    <color name="win_bg">#EEF2F6</color>
+</resources>

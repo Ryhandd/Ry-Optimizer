@@ -1,11 +1,20 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#07090c">
 <title>Ry Optimizer</title>
+<script>
+  // Apply the theme before first paint to avoid a flash
+  (function () {
+    var t = 'auto';
+    try { t = localStorage.getItem('ry_theme') || 'auto'; } catch (e) {}
+    var l = t === 'light' || (t === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches);
+    document.documentElement.setAttribute('data-theme', l ? 'light' : 'dark');
+  })();
+</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -37,7 +46,7 @@
   </defs>
 </svg>
 
-<a class="skip" href="#main">Lewati ke konten</a>
+<a class="skip" href="#main">Skip to content</a>
 
 <header class="top">
   <div class="brand">
@@ -50,21 +59,25 @@
     </div>
   </div>
   <div class="daemon-pill" id="daemonPill" role="status" aria-live="polite">
-    <span class="dot"></span><span id="daemonText">Memeriksa…</span>
+    <span class="dot"></span><span id="daemonText">Checking…</span>
   </div>
 </header>
 
 <main id="main">
-  <!-- ================= BERANDA ================= -->
+  <!-- ================= HOME ================= -->
   <section class="page is-active" id="page-home" role="tabpanel" aria-labelledby="tab-home">
+    <div class="bridge-banner" id="bridgeBanner" role="alert" hidden>
+      <svg class="ic" aria-hidden="true"><use href="#i-power"/></svg>
+      <div><strong>Ry Optimizer service is not running</strong>Reboot your phone once after installing or updating the module, then open this app again.</div>
+    </div>
     <article class="hero card" id="hero">
       <div class="hero-head">
         <div>
-          <p class="eyebrow">Mode Fokus</p>
-          <h2 class="hero-title" id="heroTitle">Hanya aplikasi aktif yang bekerja</h2>
+          <p class="eyebrow">Focus Mode</p>
+          <h2 class="hero-title" id="heroTitle">Only the app in use is running</h2>
         </div>
         <label class="switch big">
-          <input type="checkbox" id="masterSwitch" aria-label="Aktifkan Mode Fokus">
+          <input type="checkbox" id="masterSwitch" aria-label="Enable Focus Mode">
           <span class="track"><span class="thumb"></span></span>
         </label>
       </div>
@@ -78,12 +91,12 @@
           </svg>
           <div class="core-center">
             <span class="core-num mono" id="frozenCount">0</span>
-            <span class="core-label">dibekukan</span>
+            <span class="core-label">frozen</span>
           </div>
         </div>
         <dl class="hero-meta">
           <div>
-            <dt>Aplikasi aktif</dt>
+            <dt>App in use</dt>
             <dd id="fgApp" class="fg-app"><span class="muted">—</span></dd>
           </div>
           <div>
@@ -91,205 +104,205 @@
             <dd id="modeText">—</dd>
           </div>
           <div>
-            <dt>Metode</dt>
+            <dt>Method</dt>
             <dd id="methodText" class="mono">—</dd>
           </div>
         </dl>
       </div>
 
-      <button class="btn-p hero-start" id="btnStart" hidden><svg class="ic" aria-hidden="true"><use href="#i-power"/></svg>Jalankan daemon</button>
+      <button class="btn-p hero-start" id="btnStart" hidden><svg class="ic" aria-hidden="true"><use href="#i-power"/></svg>Start daemon</button>
 
       <div class="game-banner" id="gameBanner" hidden>
         <svg class="ic" aria-hidden="true"><use href="#i-game"/></svg>
         <div class="game-text">
-          <strong>Mode Game aktif</strong>
+          <strong>Game Mode on</strong>
           <span id="gameName">—</span>
         </div>
-        <span class="game-profile" id="gameProfile">Seimbang</span>
+        <span class="game-profile" id="gameProfile">Balanced</span>
       </div>
     </article>
 
     <div class="stats">
-      <article class="stat card" aria-label="Pemakaian CPU">
+      <article class="stat card" aria-label="CPU usage">
         <div class="ring" data-ring="cpu"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="18" class="ring-track"/><circle cx="22" cy="22" r="18" class="ring-fill"/></svg>
           <svg class="ic ring-ic" aria-hidden="true"><use href="#i-cpu"/></svg></div>
         <div class="stat-text"><span class="stat-val mono" id="cpuVal">0<small>%</small></span><span class="stat-key">CPU</span></div>
       </article>
-      <article class="stat card" aria-label="Pemakaian RAM">
+      <article class="stat card" aria-label="RAM usage">
         <div class="ring" data-ring="ram"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="18" class="ring-track"/><circle cx="22" cy="22" r="18" class="ring-fill"/></svg>
           <svg class="ic ring-ic" aria-hidden="true"><use href="#i-mem"/></svg></div>
         <div class="stat-text"><span class="stat-val mono" id="ramVal">0<small>%</small></span><span class="stat-key" id="ramKey">RAM</span></div>
       </article>
-      <article class="stat card" aria-label="Suhu CPU">
+      <article class="stat card" aria-label="CPU temperature">
         <div class="ring" data-ring="temp"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="18" class="ring-track"/><circle cx="22" cy="22" r="18" class="ring-fill"/></svg>
           <svg class="ic ring-ic" aria-hidden="true"><use href="#i-temp"/></svg></div>
-        <div class="stat-text"><span class="stat-val mono" id="tempVal">0<small>°C</small></span><span class="stat-key">Suhu</span></div>
+        <div class="stat-text"><span class="stat-val mono" id="tempVal">0<small>°C</small></span><span class="stat-key">Temp</span></div>
       </article>
     </div>
 
-    <article class="battery card" aria-label="Baterai">
+    <article class="battery card" aria-label="Battery">
       <svg class="ic" aria-hidden="true"><use href="#i-battery"/></svg>
       <div class="bat-bar"><span id="batFill"></span></div>
       <span class="bat-pct mono" id="batPct">0%</span>
       <span class="bat-meta" id="batMeta">—</span>
     </article>
 
-    <h3 class="section-title">Aksi cepat</h3>
+    <h3 class="section-title">Quick actions</h3>
     <div class="actions">
       <button class="action" id="actRam" data-tone="ice">
         <span class="action-ic"><svg class="ic" aria-hidden="true"><use href="#i-zap"/></svg></span>
-        <span class="action-text"><strong>Boost RAM</strong><small>Hentikan latar, buang cache kernel</small></span>
+        <span class="action-text"><strong>Boost RAM</strong><small>Free memory now</small></span>
       </button>
       <button class="action" id="actCache" data-tone="volt">
         <span class="action-ic"><svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg></span>
-        <span class="action-text"><strong>Bersihkan cache</strong><small>Semua cache aplikasi &amp; sistem</small></span>
+        <span class="action-text"><strong>Clear cache</strong><small>All app &amp; system caches</small></span>
       </button>
       <button class="action" id="actFreeze" data-tone="ice">
         <span class="action-ic"><svg class="ic" aria-hidden="true"><use href="#i-snow"/></svg></span>
-        <span class="action-text"><strong>Bekukan sekarang</strong><small>Tanpa menunggu jeda</small></span>
+        <span class="action-text"><strong>Freeze now</strong><small>Skip the grace delay</small></span>
       </button>
       <button class="action" id="actThaw" data-tone="warn">
         <span class="action-ic"><svg class="ic" aria-hidden="true"><use href="#i-flame"/></svg></span>
-        <span class="action-text"><strong>Cairkan sebentar</strong><small>Biar notifikasi masuk</small></span>
+        <span class="action-text"><strong>Thaw briefly</strong><small>Let notifications through</small></span>
       </button>
     </div>
 
-    <article class="card totals" aria-label="Total dibebaskan">
-      <div><span class="tot-val mono" id="totRam">0 MB</span><span class="tot-key">RAM dibebaskan</span></div>
+    <article class="card totals" aria-label="Total freed">
+      <div><span class="tot-val mono" id="totRam">0 MB</span><span class="tot-key">RAM freed</span></div>
       <div class="tot-sep" aria-hidden="true"></div>
-      <div><span class="tot-val mono" id="totCache">0 MB</span><span class="tot-key">Cache dibersihkan</span></div>
+      <div><span class="tot-val mono" id="totCache">0 MB</span><span class="tot-key">Cache cleared</span></div>
     </article>
   </section>
 
-  <!-- ================= APLIKASI ================= -->
+  <!-- ================= APPS ================= -->
   <section class="page" id="page-apps" role="tabpanel" aria-labelledby="tab-apps" hidden>
     <div class="apps-head">
       <div class="search">
         <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
-        <label for="appSearch" class="sr">Cari aplikasi</label>
-        <input id="appSearch" type="search" placeholder="Cari aplikasi atau package" autocomplete="off" spellcheck="false">
+        <label for="appSearch" class="sr">Search apps</label>
+        <input id="appSearch" type="search" placeholder="Search apps or package" autocomplete="off" spellcheck="false">
       </div>
-      <div class="chips" id="appFilters" role="group" aria-label="Filter aplikasi">
-        <button class="chip is-on" aria-pressed="true" data-f="all">Semua <span id="cAll">0</span></button>
-        <button class="chip" aria-pressed="false" data-f="run">Berjalan <span id="cRun">0</span></button>
-        <button class="chip" aria-pressed="false" data-f="frz">Beku <span id="cFrz">0</span></button>
-        <button class="chip" aria-pressed="false" data-f="wl">Dikecualikan <span id="cWl">0</span></button>
+      <div class="chips" id="appFilters" role="group" aria-label="Filter apps">
+        <button class="chip is-on" aria-pressed="true" data-f="all">All <span id="cAll">0</span></button>
+        <button class="chip" aria-pressed="false" data-f="run">Running <span id="cRun">0</span></button>
+        <button class="chip" aria-pressed="false" data-f="frz">Frozen <span id="cFrz">0</span></button>
+        <button class="chip" aria-pressed="false" data-f="wl">Protected <span id="cWl">0</span></button>
         <button class="chip" aria-pressed="false" data-f="game">Game <span id="cGame">0</span></button>
       </div>
     </div>
 
     <aside class="note card">
       <svg class="ic" aria-hidden="true"><use href="#i-info"/></svg>
-      <p>Tekan <svg class="ic inline" aria-hidden="true"><use href="#i-shield"/></svg> agar aplikasi tetap jalan di latar (chat, musik, alarm, VPN). Tekan <svg class="ic inline" aria-hidden="true"><use href="#i-game"/></svg> untuk menandainya sebagai game.</p>
+      <p>Tap <svg class="ic inline" aria-hidden="true"><use href="#i-shield"/></svg> to keep an app running in the background (chat, music, alarms, VPN). Tap <svg class="ic inline" aria-hidden="true"><use href="#i-game"/></svg> to mark it as a game.</p>
     </aside>
 
     <button class="suggest card" id="suggestBtn" hidden>
       <span class="action-ic"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg></span>
-      <span class="action-text"><strong>Kecualikan aplikasi chat &amp; sosial</strong><small id="suggestText">—</small></span>
+      <span class="action-text"><strong>Protect chat &amp; social apps</strong><small id="suggestText">—</small></span>
     </button>
 
     <ul class="app-list" id="appList"></ul>
-    <p class="empty" id="appEmpty" hidden>Tidak ada aplikasi yang cocok.</p>
+    <p class="empty" id="appEmpty" hidden>No matching apps.</p>
   </section>
 
   <!-- ================= MONITOR ================= -->
   <section class="page" id="page-mon" role="tabpanel" aria-labelledby="tab-mon" hidden>
     <article class="card chart-card">
       <header class="chart-head"><h3>CPU</h3><span class="mono chart-now" id="cpuNow">0%</span></header>
-      <canvas id="cpuChart" height="120" role="img" aria-label="Grafik pemakaian CPU dua menit terakhir"></canvas>
+      <canvas id="cpuChart" height="120" role="img" aria-label="CPU usage over the last two minutes"></canvas>
     </article>
     <div class="two">
       <article class="card chart-card">
-        <header class="chart-head"><h3>Suhu</h3><span class="mono chart-now" id="tempNow">0°C</span></header>
-        <canvas id="tempChart" height="90" role="img" aria-label="Grafik suhu CPU"></canvas>
+        <header class="chart-head"><h3>Temperature</h3><span class="mono chart-now" id="tempNow">0°C</span></header>
+        <canvas id="tempChart" height="90" role="img" aria-label="CPU temperature chart"></canvas>
       </article>
       <article class="card chart-card">
         <header class="chart-head"><h3>RAM</h3><span class="mono chart-now" id="ramNow">0%</span></header>
-        <canvas id="ramChart" height="90" role="img" aria-label="Grafik pemakaian RAM"></canvas>
+        <canvas id="ramChart" height="90" role="img" aria-label="RAM usage chart"></canvas>
       </article>
     </div>
 
     <article class="card">
-      <header class="chart-head"><h3>Frekuensi inti</h3><span class="mono chart-now" id="gpuNow"></span></header>
+      <header class="chart-head"><h3>Core frequency</h3><span class="mono chart-now" id="gpuNow"></span></header>
       <div class="cores" id="cores"></div>
     </article>
 
     <article class="card">
-      <header class="chart-head"><h3>Memori</h3></header>
+      <header class="chart-head"><h3>Memory</h3></header>
       <dl class="kv" id="memKv"></dl>
     </article>
 
     <article class="card">
-      <header class="chart-head"><h3>Sedang dibekukan</h3><span class="mono chart-now" id="frzPids">0 proses</span></header>
+      <header class="chart-head"><h3>Currently frozen</h3><span class="mono chart-now" id="frzPids">0 processes</span></header>
       <ul class="frz-list" id="frzList"></ul>
     </article>
 
     <article class="card">
-      <header class="chart-head"><h3>Perangkat</h3></header>
+      <header class="chart-head"><h3>Device</h3></header>
       <dl class="kv" id="devKv"></dl>
     </article>
   </section>
 
-  <!-- ================= SETELAN ================= -->
+  <!-- ================= SETTINGS ================= -->
   <section class="page" id="page-set" role="tabpanel" aria-labelledby="tab-set" hidden>
-    <h3 class="section-title"><svg class="ic" aria-hidden="true"><use href="#i-snow"/></svg>Pembekuan</h3>
+    <h3 class="section-title"><svg class="ic" aria-hidden="true"><use href="#i-snow"/></svg>Freezing</h3>
     <div class="card group">
       <div class="row col">
-        <div class="row-text"><strong id="lb-mode">Kapan membekukan</strong><small>Aplikasi yang tidak terlihat di layar akan dibekukan.</small></div>
+        <div class="row-text"><strong id="lb-mode">When to freeze</strong><small>Apps that are not on screen get frozen.</small></div>
         <div class="seg" role="radiogroup" aria-labelledby="lb-mode" data-key="FREEZE_MODE">
-          <button role="radio" data-v="always">Selalu</button>
-          <button role="radio" data-v="game">Saat game</button>
-          <button role="radio" data-v="off">Mati</button>
+          <button role="radio" data-v="always">Always</button>
+          <button role="radio" data-v="game">In game</button>
+          <button role="radio" data-v="off">Off</button>
         </div>
       </div>
       <div class="row col">
-        <div class="row-text"><strong id="lb-method">Metode freeze</strong><small id="methodHelp">Auto memilih cara paling aman untuk perangkatmu.</small></div>
+        <div class="row-text"><strong id="lb-method">Freeze method</strong><small id="methodHelp">Auto picks the safest method for your device.</small></div>
         <div class="seg" role="radiogroup" aria-labelledby="lb-method" data-key="FREEZE_METHOD">
           <button role="radio" data-v="auto">Auto</button>
           <button role="radio" data-v="am">AM</button>
           <button role="radio" data-v="cgroup">cgroup</button>
-          <button role="radio" data-v="signal">Sinyal</button>
+          <button role="radio" data-v="signal">Signal</button>
         </div>
       </div>
       <div class="row col">
-        <div class="row-text"><strong>Jeda sebelum beku</strong><small>Waktu tunggu setelah aplikasi ditinggalkan. Saat main game selalu 0.</small></div>
-        <div class="range"><input type="range" min="0" max="60" step="1" data-key="GRACE" data-unit="dtk" aria-label="Jeda sebelum beku dalam detik"><output class="mono"></output></div>
+        <div class="row-text"><strong>Grace before freezing</strong><small>How long to wait after you leave an app. Always 0 while gaming.</small></div>
+        <div class="range"><input type="range" min="0" max="60" step="1" data-key="GRACE" data-unit="s" aria-label="Grace before freezing, in seconds"><output class="mono"></output></div>
       </div>
       <div class="row col">
-        <div class="row-text"><strong>Interval pengecekan</strong><small>Perpindahan aplikasi tetap terdeteksi instan lewat event sistem.</small></div>
-        <div class="range"><input type="range" min="2" max="15" step="1" data-key="TICK" data-unit="dtk" aria-label="Interval pengecekan dalam detik"><output class="mono"></output></div>
+        <div class="row-text"><strong>Check interval</strong><small>App switches are still detected instantly through system events.</small></div>
+        <div class="range"><input type="range" min="2" max="15" step="1" data-key="TICK" data-unit="s" aria-label="Check interval, in seconds"><output class="mono"></output></div>
       </div>
       <label class="row">
-        <span class="row-text"><strong>Lindungi pemutar media</strong><small>Musik atau podcast yang sedang diputar tidak dibekukan.</small></span>
+        <span class="row-text"><strong>Protect media players</strong><small>Apps playing audio or showing media controls are never frozen.</small></span>
         <span class="switch"><input type="checkbox" data-key="PROTECT_MEDIA"><span class="track"><span class="thumb"></span></span></span>
       </label>
       <label class="row">
-        <span class="row-text"><strong>Lindungi layanan aktif</strong><small>Download, navigasi, dan rekam layar yang berjalan tidak dibekukan. Matikan untuk mode paling agresif.</small></span>
+        <span class="row-text"><strong>Protect foreground services</strong><small>Running downloads, navigation and screen recording are not frozen. Turn off for the most aggressive mode.</small></span>
         <span class="switch"><input type="checkbox" data-key="PROTECT_FGS"><span class="track"><span class="thumb"></span></span></span>
       </label>
       <div class="row col">
-        <div class="row-text"><strong id="lb-thaw">Pencairan berkala</strong><small>Cairkan semua sebentar tiap interval supaya notifikasi &amp; alarm aplikasi beku tetap masuk.</small></div>
+        <div class="row-text"><strong id="lb-thaw">Periodic thaw</strong><small>Briefly thaw everything at each interval so notifications &amp; alarms of frozen apps still arrive.</small></div>
         <div class="seg" role="radiogroup" aria-labelledby="lb-thaw" data-key="THAW_INTERVAL">
-          <button role="radio" data-v="0">Mati</button>
-          <button role="radio" data-v="5">5 mnt</button>
-          <button role="radio" data-v="15">15 mnt</button>
-          <button role="radio" data-v="30">30 mnt</button>
+          <button role="radio" data-v="0">Off</button>
+          <button role="radio" data-v="5">5 min</button>
+          <button role="radio" data-v="15">15 min</button>
+          <button role="radio" data-v="30">30 min</button>
         </div>
       </div>
     </div>
 
-    <h3 class="section-title"><svg class="ic" aria-hidden="true"><use href="#i-game"/></svg>Profil game</h3>
+    <h3 class="section-title"><svg class="ic" aria-hidden="true"><use href="#i-game"/></svg>Game profile</h3>
     <div class="card group">
       <div class="row col">
-        <div class="row-text"><strong id="lb-prof">Profil performa</strong><small>Seimbang: prioritas scheduler untuk game. Maksimal: governor CPU &amp; GPU performance (lebih panas).</small></div>
+        <div class="row-text"><strong id="lb-prof">Performance profile</strong><small>Balanced: scheduler priority for the game. Max: CPU &amp; GPU performance governor (runs hotter).</small></div>
         <div class="seg" role="radiogroup" aria-labelledby="lb-prof" data-key="GAME_PROFILE">
-          <button role="radio" data-v="off">Mati</button>
-          <button role="radio" data-v="balanced">Seimbang</button>
-          <button role="radio" data-v="max">Maksimal</button>
+          <button role="radio" data-v="off">Off</button>
+          <button role="radio" data-v="balanced">Balanced</button>
+          <button role="radio" data-v="max">Max</button>
         </div>
       </div>
       <label class="row">
-        <span class="row-text"><strong>Boost RAM saat game dibuka</strong><small>Otomatis bersihkan RAM setiap game mulai.</small></span>
+        <span class="row-text"><strong>Boost RAM when a game starts</strong><small>Automatically frees RAM every time a game launches.</small></span>
         <span class="switch"><input type="checkbox" data-key="GAME_BOOST_RAM"><span class="track"><span class="thumb"></span></span></span>
       </label>
     </div>
@@ -297,52 +310,68 @@
     <h3 class="section-title"><svg class="ic" aria-hidden="true"><use href="#i-term"/></svg>Kernel</h3>
     <div class="card group">
       <label class="row">
-        <span class="row-text"><strong>Tweak kernel ringan</strong><small>Batasi CPU proses latar (uclamp/schedtune), matikan log &amp; statistik kernel yang tidak perlu. Nilai asli dikembalikan saat dimatikan.</small></span>
+        <span class="row-text"><strong>Light kernel tweaks</strong><small>Limit background CPU (uclamp/schedtune) and turn off unneeded kernel logging &amp; stats. Original values are restored when turned off.</small></span>
         <span class="switch"><input type="checkbox" data-key="KERNEL_TWEAK"><span class="track"><span class="thumb"></span></span></span>
       </label>
     </div>
 
-    <h3 class="section-title"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg>Otomatis</h3>
+    <h3 class="section-title"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg>Automation</h3>
     <div class="card group">
       <label class="row">
-        <span class="row-text"><strong>Auto clear RAM</strong><small>Saat RAM tersedia di bawah ambang. Maksimal sekali per 5 menit, tidak saat main game.</small></span>
+        <span class="row-text"><strong>Auto clear RAM</strong><small>When available RAM drops below the threshold. At most once every 5 minutes, never while gaming.</small></span>
         <span class="switch"><input type="checkbox" data-key="AUTO_RAM"><span class="track"><span class="thumb"></span></span></span>
       </label>
       <div class="row col">
-        <div class="row-text"><strong>Ambang RAM tersedia</strong></div>
-        <div class="range"><input type="range" min="5" max="40" step="1" data-key="RAM_THRESHOLD" data-unit="%" aria-label="Ambang RAM tersedia dalam persen"><output class="mono"></output></div>
+        <div class="row-text"><strong>Available RAM threshold</strong></div>
+        <div class="range"><input type="range" min="5" max="40" step="1" data-key="RAM_THRESHOLD" data-unit="%" aria-label="Available RAM threshold, in percent"><output class="mono"></output></div>
       </div>
       <div class="row col">
-        <div class="row-text"><strong id="lb-cache">Auto clear cache</strong><small>Dijalankan saat layar mati.</small></div>
+        <div class="row-text"><strong id="lb-cache">Auto clear cache</strong><small>Runs while the screen is off.</small></div>
         <div class="seg" role="radiogroup" aria-labelledby="lb-cache" data-key="AUTO_CACHE_HOURS">
-          <button role="radio" data-v="0">Mati</button>
-          <button role="radio" data-v="6">6 jam</button>
-          <button role="radio" data-v="12">12 jam</button>
-          <button role="radio" data-v="24">24 jam</button>
+          <button role="radio" data-v="0">Off</button>
+          <button role="radio" data-v="6">6 h</button>
+          <button role="radio" data-v="12">12 h</button>
+          <button role="radio" data-v="24">24 h</button>
         </div>
       </div>
+    </div>
+
+    <h3 class="section-title"><svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg>Appearance</h3>
+    <div class="card group">
+      <div class="row col">
+        <div class="row-text"><strong id="lb-theme">Theme</strong><small>Auto follows the system light/dark mode.</small></div>
+        <div class="seg" id="themeSeg" role="radiogroup" aria-labelledby="lb-theme">
+          <button role="radio" data-v="auto">Auto</button>
+          <button role="radio" data-v="light">Light</button>
+          <button role="radio" data-v="dark">Dark</button>
+        </div>
+      </div>
+      <label class="row">
+        <span class="row-text"><strong>Stay in this WebUI</strong><small>Turn off to make the root manager's WebUI button open the Ry Optimizer app instead.</small></span>
+        <span class="switch"><input type="checkbox" id="stayWebui"><span class="track"><span class="thumb"></span></span></span>
+      </label>
     </div>
 
     <h3 class="section-title"><svg class="ic" aria-hidden="true"><use href="#i-power"/></svg>Daemon</h3>
     <div class="card group btns">
       <button class="btn" id="btnRestart"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>Restart daemon</button>
-      <button class="btn" id="btnLog"><svg class="ic" aria-hidden="true"><use href="#i-log"/></svg>Lihat log</button>
-      <button class="btn danger" id="btnStop"><svg class="ic" aria-hidden="true"><use href="#i-power"/></svg>Stop &amp; cairkan semua</button>
+      <button class="btn" id="btnLog"><svg class="ic" aria-hidden="true"><use href="#i-log"/></svg>View log</button>
+      <button class="btn danger" id="btnStop"><svg class="ic" aria-hidden="true"><use href="#i-power"/></svg>Stop &amp; thaw all</button>
     </div>
 
     <p class="foot">Ry Optimizer <span id="verText"></span> · by <a href="https://github.com/Ryhandd/Ry-Optimizer" target="_blank" rel="noopener">Ryhandd</a></p>
   </section>
 </main>
 
-<nav class="tabbar" role="tablist" aria-label="Navigasi utama">
+<nav class="tabbar" role="tablist" aria-label="Main navigation">
   <button role="tab" id="tab-home" aria-controls="page-home" aria-selected="true" class="is-active" data-page="home">
-    <svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Beranda</span></button>
+    <svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></button>
   <button role="tab" id="tab-apps" aria-controls="page-apps" aria-selected="false" data-page="apps">
-    <svg class="ic" aria-hidden="true"><use href="#i-apps"/></svg><span>Aplikasi</span></button>
+    <svg class="ic" aria-hidden="true"><use href="#i-apps"/></svg><span>Apps</span></button>
   <button role="tab" id="tab-mon" aria-controls="page-mon" aria-selected="false" data-page="mon">
     <svg class="ic" aria-hidden="true"><use href="#i-pulse"/></svg><span>Monitor</span></button>
   <button role="tab" id="tab-set" aria-controls="page-set" aria-selected="false" data-page="set">
-    <svg class="ic" aria-hidden="true"><use href="#i-sliders"/></svg><span>Setelan</span></button>
+    <svg class="ic" aria-hidden="true"><use href="#i-sliders"/></svg><span>Settings</span></button>
 </nav>
 
 <div class="scrim" id="scrim" hidden></div>
@@ -350,7 +379,7 @@
   <div class="sheet-grip" aria-hidden="true"></div>
   <header class="sheet-head">
     <h2 id="sheetTitle">—</h2>
-    <button class="icon-btn" id="sheetClose" aria-label="Tutup"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+    <button class="icon-btn" id="sheetClose" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
   </header>
   <div class="sheet-body" id="sheetBody"></div>
   <footer class="sheet-foot" id="sheetFoot"></footer>

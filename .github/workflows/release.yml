@@ -13,35 +13,37 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Cek versi module.prop sama dengan tag
+      - name: Check module.prop version matches the tag
         run: |
           VER=$(sed -n 's/^version=//p' module.prop)
           if [ "$VER" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::version di module.prop ($VER) tidak sama dengan tag ($GITHUB_REF_NAME)"
+            echo "::error::module.prop version ($VER) does not match the tag ($GITHUB_REF_NAME)"
             exit 1
           fi
           echo "VER=$VER" >> "$GITHUB_ENV"
 
-      - name: Build ZIP modul
+      - name: Build module ZIP
         run: |
           mkdir -p dist
           ZIP="dist/Ry-Optimizer-$VER.zip"
-          zip -r9 "$ZIP" META-INF scripts webroot defaults \
+          test -f apk/RyOptimizer.apk || { echo "::error::apk/RyOptimizer.apk is missing"; exit 1; }
+          zip -r9 "$ZIP" META-INF scripts webroot defaults apk \
             module.prop customize.sh service.sh action.sh uninstall.sh
+          cp apk/RyOptimizer.apk "dist/Ry-Optimizer-App-$VER.apk"
           (cd dist && sha256sum "Ry-Optimizer-$VER.zip" > "Ry-Optimizer-$VER.zip.sha256")
           unzip -l "$ZIP"
 
-      - name: Catatan rilis dari CHANGELOG
+      - name: Release notes from CHANGELOG
         run: |
           awk -v v="$VER" '/^## /{p = ($2 == v); next} p' CHANGELOG.md > notes.md
           {
             echo
-            echo "### Instalasi"
-            echo "Download \`Ry-Optimizer-$VER.zip\` di bawah, pasang lewat Magisk / KernelSU / KernelSU Next / SukiSU / APatch, lalu reboot."
+            echo "### Install"
+            echo "Download \`Ry-Optimizer-$VER.zip\` below and install it with Magisk / KernelSU / KernelSU Next / SukiSU / APatch, then reboot. The Ry Optimizer app is installed automatically. Already installed? Just tap **Update** in your root manager."
           } >> notes.md
           cat notes.md
 
-      - name: Terbitkan release
+      - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           name: Ry Optimizer ${{ env.VER }}
@@ -49,3 +51,4 @@ jobs:
           files: |
             dist/*.zip
             dist/*.sha256
+            dist/*.apk

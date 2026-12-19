@@ -1,10 +1,10 @@
 #!/system/bin/sh
-# Ry Optimizer - fungsi bersama
-# Dipakai oleh: daemon.sh, ctl.sh, clean.sh, status.sh, perf.sh
+# Ry Optimizer - shared functions
+# Used by: daemon.sh, ctl.sh, clean.sh, status.sh, perf.sh, bridge.sh, watchdog.sh
 
 MODID=ry_optimizer
 [ -z "$MODDIR" ] && MODDIR=/data/adb/modules/$MODID
-DATA=${RY_DATA:-/data/adb/$MODID}   # RY_DATA hanya untuk pengujian
+DATA=${RY_DATA:-/data/adb/$MODID}   # RY_DATA is for testing only
 STATE=$DATA/state
 CONF=$DATA/config.conf
 WL=$DATA/whitelist.txt
@@ -14,18 +14,21 @@ FROZEN=$STATE/frozen
 
 export PATH=${RY_PATH:+$RY_PATH:}/system/bin:/system/xbin:/vendor/bin:/product/bin:$PATH
 
-# Busybox dari Magisk / KernelSU / KSU Next / APatch (cadangan untuk awk)
+# Busybox from Magisk / KernelSU / KSU Next / APatch (awk fallback)
 BB=""
 for b in /data/adb/magisk/busybox /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox; do
   [ -x "$b" ] && { BB=$b; break; }
 done
 if command -v awk >/dev/null 2>&1; then AWK=awk; else AWK="$BB awk"; fi
 
-# Aplikasi root manager / host WebUI: tidak pernah dibekukan
-HOST_APPS="me.weishu.kernelsu com.rifsxd.ksunext com.sukisu.ultra me.bmax.apatch com.topjohnwu.magisk io.github.vvb2060.magisk io.github.huskydg.magisk io.github.a13e300.ksuwebui com.dergoogler.mmrl com.dergoogler.mmrl.wx"
+# Root manager / WebUI host apps: never frozen
+APP_PKG=com.ryhandd.ryoptimizer
+HOSTS=$DATA/hosts   # auto-detected WebUI hosts (e.g. a manager with a randomized package name)
+BRIDGE_PORT=47321
+HOST_APPS="$APP_PKG me.weishu.kernelsu com.rifsxd.ksunext com.sukisu.ultra me.bmax.apatch com.topjohnwu.magisk io.github.vvb2060.magisk io.github.huskydg.magisk io.github.a13e300.ksuwebui com.dergoogler.mmrl com.dergoogler.mmrl.wx"
 
 mkdir -p "$STATE" 2>/dev/null
-for f in "$FROZEN" "$WL" "$GAMES" "$STATE/prot" "$STATE/media" "$STATE/vis" "$STATE/seen" "$STATE/pkgs"; do
+for f in "$FROZEN" "$WL" "$GAMES" "$STATE/prot" "$STATE/media" "$STATE/vis" "$STATE/focus" "$STATE/seen" "$STATE/pkgs"; do
   [ -f "$f" ] || : > "$f"
 done
 
@@ -56,8 +59,8 @@ valid_pkg() {
   return 0
 }
 
-# pid_is <pid> <nama-script>: pid hidup DAN memang menjalankan script kita.
-# (File pid ada di /data, jadi setelah reboot nomornya bisa dipakai proses lain.)
+# pid_is <pid> <script-name>: the pid is alive AND really runs our script.
+# (Pid files live in /data, so after a reboot the number may belong to another process.)
 pid_is() {
   [ -n "$1" ] && [ -r "/proc/$1/cmdline" ] || return 1
   case "$(tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null)" in
@@ -72,22 +75,34 @@ daemon_pid() {
   return 1
 }
 
+bridge_pid() {
+  p=$(cat "$STATE/bridge.pid" 2>/dev/null)
+  pid_is "$p" bridge.sh && { echo "$p"; return 0; }
+  return 1
+}
+
+# Root service for the Ry Optimizer app (only when the app is installed)
+ensure_bridge() {
+  [ -d "/data/data/$APP_PKG" ] || return 0
+  bridge_pid >/dev/null || spawn "$MODDIR/scripts/bridge.sh" serve
+}
+
 watchdog_pid() {
   p=$(cat "$STATE/watchdog.pid" 2>/dev/null)
   pid_is "$p" watchdog.sh && { echo "$p"; return 0; }
   return 1
 }
 
-# Pindahkan proses ke cgroup root. Kalau daemon dijalankan dari WebUI,
-# ia ikut cgroup aplikasi root manager dan ikut dibunuh Android saat
-# aplikasi itu ditutup. Di cgroup root ia aman.
+# Move a process to the root cgroup. When the daemon is started from a WebUI
+# it inherits the root manager app's cgroup and gets killed (or frozen) by
+# Android together with that app. In the root cgroup it is safe.
 to_root_cgroup() {
   for f in /sys/fs/cgroup/cgroup.procs /dev/cpuctl/cgroup.procs /dev/cpuset/cgroup.procs /dev/stune/cgroup.procs /acct/cgroup.procs; do
     [ -f "$f" ] && echo "$1" > "$f" 2>/dev/null
   done
 }
 
-# Jalankan script terlepas dari pemanggil (sesi & cgroup sendiri)
+# Run a script detached from the caller (own session & cgroup)
 spawn() {
   if command -v setsid >/dev/null 2>&1; then
     setsid sh "$@" </dev/null >/dev/null 2>&1 &
@@ -100,29 +115,38 @@ mem_avail_kb() { $AWK '/^MemAvailable:/{print $2; exit}' /proc/meminfo; }
 mem_total_kb() { $AWK '/^MemTotal:/{print $2; exit}' /proc/meminfo; }
 data_free_kb() { df -k /data 2>/dev/null | tail -n 1 | $AWK '{print $(NF-2)}'; }
 
-# Paket yang sedang terlihat di layar (semua display: split screen,
-# jendela mengambang/freeform, PiP, layar lipat, overlay, keyboard).
-visible_pkgs() {
-  {
-    dumpsys window visible 2>/dev/null | $AWK '
-      index($0, "Window{") {
-        s = substr($0, index($0, "Window{"))
-        if (match(s, /u[0-9]+ [A-Za-z0-9_.]+[\/}]/)) {
-          s = substr(s, RSTART, RLENGTH); sub(/^u[0-9]+ /, "", s); sub(/.$/, "", s)
-          if (index(s, ".")) print s
-        }
-      }'
-    # Sumber kedua (tetap dipakai walau sumber pertama berhasil): activity yang
-    # sedang resumed di setiap display/jendela. Melindungi aplikasi yang dipakai
-    # kalau format dumpsys window berbeda di ROM tertentu.
-    dumpsys activity activities 2>/dev/null | grep -E 'ResumedActivity|mCurrentFocus|mFocusedApp' | $AWK '
-      { if (match($0, /u[0-9]+ [A-Za-z0-9_.]+[\/}]/)) {
-          s = substr($0, RSTART, RLENGTH); sub(/^u[0-9]+ /, "", s); sub(/.$/, "", s)
-          if (index(s, ".")) print s } }'
-  } | sort -u
+# Packages on screen (all displays: split screen, floating/freeform windows,
+# PiP, foldable screens, overlays, keyboard).
+_pkg_of_records() { # package name from a "u0 package/Activity" record
+  $AWK '{ if (match($0, /u[0-9]+ [A-Za-z0-9_.]+[\/}]/)) {
+      s = substr($0, RSTART, RLENGTH); sub(/^u[0-9]+ /, "", s); sub(/.$/, "", s)
+      if (index(s, ".")) print s } }'
 }
 
-# Daftar aplikasi pengguna: "paket uid"
+# Apps really in use: resumed activities on every display/window
+# (split screen, floating windows and foldable screens included).
+resumed_pkgs() {
+  dumpsys activity activities 2>/dev/null | grep -E 'ResumedActivity|mFocusedApp' | _pkg_of_records | sort -u
+}
+
+# Every visible app window (overlays, PiP, floating windows, keyboard).
+# Note: some ROMs (ColorOS) keep a just-closed app window marked visible for
+# several seconds, so this list is only used for protection, not game detection.
+window_pkgs() {
+  dumpsys window visible 2>/dev/null | grep 'Window{' | _pkg_of_records
+}
+
+visible_pkgs() {
+  { window_pkgs; resumed_pkgs; } | sort -u
+}
+
+# For the daemon: writes state/focus (game detection) and state/vis (protected)
+scan_screen() {
+  resumed_pkgs > "$STATE/focus"
+  { window_pkgs; cat "$STATE/focus"; } | sort -u > "$STATE/vis"
+}
+
+# User apps: "package uid"
 refresh_pkgs() {
   m=$(stat -c %Y /data/system/packages.xml 2>/dev/null)
   [ "$1" != force ] && [ "$m" = "$PKGS_MTIME" ] && [ -s "$STATE/pkgs" ] && return 0
@@ -137,20 +161,21 @@ refresh_pkgs() {
   [ -s "$STATE/pkgs.tmp" ] && mv -f "$STATE/pkgs.tmp" "$STATE/pkgs"
 }
 
-# Aplikasi yang dilindungi otomatis (keyboard, launcher, aksesibilitas,
-# autofill, telepon/SMS default, wallpaper, VPN aktif, layanan latar aktif)
+# Auto-protected apps (keyboard, launcher, accessibility, autofill, default
+# dialer/SMS, live wallpaper, active VPN, foreground services)
 refresh_prot() {
   {
     for h in $HOST_APPS; do echo "$h"; done
+    [ -f "$HOSTS" ] && cat "$HOSTS"
     settings get secure default_input_method 2>/dev/null | cut -d/ -f1
-    cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | tail -n 1 | cut -d/ -f1
+    cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | tail -n 1 | cut -d/ -f1 | tee "$STATE/launcher"
     settings get secure enabled_accessibility_services 2>/dev/null | tr ':' '\n' | cut -d/ -f1
     settings get secure autofill_service 2>/dev/null | cut -d/ -f1
     for r in android.app.role.DIALER android.app.role.SMS android.app.role.HOME; do
       cmd role get-role-holders "$r" 2>/dev/null | tr ';,' '\n\n'
     done
     dumpsys wallpaper 2>/dev/null | grep -m1 'mWallpaperComponent' | sed -n 's/.*ComponentInfo{\([^/]*\)\/.*/\1/p'
-    # Pemilik VPN aktif (uid -> paket)
+    # Owner of the active VPN (uid -> package)
     vu=$(dumpsys connectivity 2>/dev/null | grep 'Transports: [A-Z|]*VPN' | sed -n 's/.*OwnerUid: \([0-9]*\).*/\1/p' | sort -u)
     for u in $vu; do $AWK -v u="$u" '$2==u{print $1}' "$STATE/pkgs"; done
     if [ "$PROTECT_FGS" = 1 ]; then
@@ -162,12 +187,40 @@ refresh_prot() {
   mv -f "$STATE/prot.tmp" "$STATE/prot"
 }
 
-# Aplikasi yang sedang memutar media (musik, podcast, video latar)
+# Apps playing audio or holding an active media session (music, podcasts,
+# background video, media controls in notifications, WhatsApp/Telegram calls).
 refresh_media() {
-  dumpsys media_session 2>/dev/null | $AWK '
-    /package=/ { p = $0; sub(/.*package=/, "", p); sub(/[ ,].*/, "", p) }
-    /state=PlaybackState \{state=3/ { if (p != "") print p }' | sort -u > "$STATE/media.tmp"
+  {
+    # Active media sessions. Old format "state=3", Android 16+ "state=PLAYING(3)".
+    dumpsys media_session 2>/dev/null | $AWK '
+      /^ *package=/ { p = $0; sub(/.*package=/, "", p); sub(/[ ,].*/, "", p) }
+      /^ *active=true/ { if (p != "") print p }
+      /state=PlaybackState \{state=(3|6|PLAYING|BUFFERING)/ { if (p != "") print p }'
+    # Audio players currently playing (uid -> package)
+    us=$(dumpsys audio 2>/dev/null | grep 'state:started' | sed -n 's/.*u\/pid:\([0-9]*\)\/.*/\1/p' | sort -u)
+    for u in $us; do $AWK -v u="$u" '$2==u{print $1}' "$STATE/pkgs"; done
+  } | grep -E '^[A-Za-z0-9_.]+$' | grep -v '^com.android.server' | sort -u > "$STATE/media.tmp"
   mv -f "$STATE/media.tmp" "$STATE/media"
+}
+
+# Remember the app that called us (root manager / WebUI host) so it is never
+# frozen, even when its package name is randomized (KSU Next "hide manager").
+note_caller() {
+  q=$PPID; i=0
+  while [ $i -lt 8 ] && [ -n "$q" ] && [ "$q" -gt 1 ] 2>/dev/null; do
+    c=$(tr '\0' '\n' < "/proc/$q/cmdline" 2>/dev/null | head -n 1)
+    c=${c%%:*}
+    case "$c" in
+      */*|'') ;;
+      *.*)
+        if valid_pkg "$c" && $AWK -v p="$c" '$1==p{f=1} END{exit !f}' "$STATE/pkgs" 2>/dev/null; then
+          grep -qx "$c" "$HOSTS" 2>/dev/null || echo "$c" >> "$HOSTS"
+          return 0
+        fi ;;
+    esac
+    q=$($AWK '/^PPid:/{print $2}' "/proc/$q/status" 2>/dev/null); i=$((i + 1))
+  done
+  return 0
 }
 
 screen_off() {
@@ -198,7 +251,7 @@ detect_method() {
   echo "$METHOD" > "$STATE/method"
 }
 
-# freeze_pid <paket> <pid> <uid>
+# freeze_pid <package> <pid> <uid>
 freeze_pid() {
   fp=$1; fpid=$2; fuid=$3; fm=$METHOD
   case "$fm" in
@@ -216,7 +269,7 @@ freeze_pid() {
       if [ "$fm" = fallback ]; then
         if [ "$CG_OK" = 1 ]; then METHOD=cgroup; else METHOD=signal; fi
         echo "$METHOD" > "$STATE/method"
-        log "am freeze tidak didukung ROM ini, beralih ke metode $METHOD"
+        log "am freeze is not supported on this ROM, switching to $METHOD"
         freeze_pid "$fp" "$fpid" "$fuid"
         return
       fi ;;
@@ -254,7 +307,7 @@ thaw_all() {
   : > "$FROZEN"
 }
 
-# Pencairan menyeluruh (saat stop/uninstall, juga jika file status hilang)
+# Full thaw (on stop/uninstall, or when the state file is lost)
 thaw_hard() {
   thaw_all
   for f in /sys/fs/cgroup/uid_*/cgroup.freeze; do

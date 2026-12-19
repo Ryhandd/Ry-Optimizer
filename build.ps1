@@ -1,5 +1,5 @@
-# Ry Optimizer - membuat ZIP modul siap flash (path pakai "/" agar valid di Android)
-# Pemakaian:  powershell -ExecutionPolicy Bypass -File build.ps1
+# Ry Optimizer - build a flashable module ZIP (paths use "/" so Android accepts them)
+# Usage:  powershell -ExecutionPolicy Bypass -File build.ps1
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 
@@ -9,7 +9,7 @@ $out  = Join-Path $root "dist\Ry-Optimizer-$ver.zip"
 New-Item -ItemType Directory -Force (Split-Path $out) | Out-Null
 if (Test-Path $out) { Remove-Item $out -Force }
 
-$include = @('META-INF', 'scripts', 'webroot', 'defaults', 'module.prop', 'customize.sh', 'service.sh', 'action.sh', 'uninstall.sh')
+$include = @('META-INF', 'scripts', 'webroot', 'defaults', 'apk', 'module.prop', 'customize.sh', 'service.sh', 'action.sh', 'uninstall.sh')
 $zip = [System.IO.Compression.ZipFile]::Open($out, 'Create')
 try {
   foreach ($item in $include) {
@@ -19,7 +19,7 @@ try {
       $rel = $f.FullName.Substring($root.Length + 1).Replace('\', '/')
       $bytes = [System.IO.File]::ReadAllBytes($f.FullName)
       if ($f.Extension -in '.sh', '.prop', '.conf', '.txt', '.awk' -or $rel -like 'META-INF/*') {
-        # Paksa LF agar script jalan di Android
+        # Force LF line endings so scripts run on Android
         $text = [System.Text.Encoding]::UTF8.GetString($bytes) -replace "`r`n", "`n"
         $bytes = (New-Object System.Text.UTF8Encoding($false)).GetBytes($text)
       }

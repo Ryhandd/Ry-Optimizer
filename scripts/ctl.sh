@@ -1,20 +1,20 @@
 #!/system/bin/sh
-# Ry Optimizer - kontrol (dipanggil WebUI, action.sh, service.sh, terminal)
-# Pemakaian: su -c sh /data/adb/modules/ry_optimizer/scripts/ctl.sh <perintah> [argumen]
+# Ry Optimizer - control (called by the app, WebUI, action.sh, service.sh, terminal)
+# Usage: su -c sh /data/adb/modules/ry_optimizer/scripts/ctl.sh <command> [args]
 
 MODDIR=${0%/*}; MODDIR=${MODDIR%/scripts}
 . "$MODDIR/scripts/common.sh"
 
 KEYS=" ENABLED FREEZE_MODE FREEZE_METHOD GRACE TICK PROTECT_MEDIA PROTECT_FGS THAW_INTERVAL GAME_PROFILE GAME_BOOST_RAM KERNEL_TWEAK AUTO_RAM RAM_THRESHOLD AUTO_CACHE_HOURS "
 
-poke() { # bangunkan daemon sekarang
+poke() { # wake the daemon up now
   touch "$STATE/reload"
   if [ -p "$STATE/ev.fifo" ] && daemon_pid >/dev/null; then
     ( echo E > "$STATE/ev.fifo" ) </dev/null >/dev/null 2>&1 &
   fi
 }
 
-# Jalankan daemon (+ watchdog) dan tunggu sampai benar-benar hidup
+# Start the daemon (+ watchdog) and wait until it is really up
 start_daemon() {
   rm -f "$STATE/stopped"
   watchdog_pid >/dev/null || spawn "$MODDIR/scripts/watchdog.sh"
@@ -32,17 +32,17 @@ start() {
   if daemon_pid >/dev/null; then
     watchdog_pid >/dev/null || spawn "$MODDIR/scripts/watchdog.sh"
     rm -f "$STATE/stopped"
-    echo '{"ok":true,"msg":"sudah berjalan"}'; return
+    echo '{"ok":true,"msg":"already running"}'; return
   fi
-  if start_daemon; then echo '{"ok":true,"msg":"daemon berjalan"}'
+  if start_daemon; then echo '{"ok":true,"msg":"daemon running"}'
   else
     e=$(tail -n 3 "$STATE/daemon.err" 2>/dev/null | tr '\n' ' ')
-    echo "{\"ok\":false,\"error\":\"Daemon gagal start. $(json_str "$e")\"}"
+    echo "{\"ok\":false,\"error\":\"Daemon failed to start. $(json_str "$e")\"}"
   fi
 }
 
 stop() {
-  touch "$STATE/stopped"   # watchdog tidak menyalakan ulang
+  touch "$STATE/stopped"   # the watchdog will not restart it
   pid=$(daemon_pid)
   if [ -n "$pid" ]; then
     kill "$pid" 2>/dev/null
@@ -75,18 +75,19 @@ list_del() {
   done
 }
 
+note_caller
 c=$1; [ $# -gt 0 ] && shift
 case "$c" in
   start) start ;;
-  stop) stop; echo '{"ok":true,"msg":"daemon dihentikan, semua dicairkan"}' ;;
+  stop) stop; echo '{"ok":true,"msg":"daemon stopped, everything thawed"}' ;;
   restart) stop; rm -f "$STATE/stopped"; sleep 0.5; start ;;
   set)
     k=$1; v=$2
-    case "$KEYS" in *" $k "*) ;; *) echo '{"ok":false,"error":"kunci tidak valid"}'; exit 0 ;; esac
-    case "$v" in ''|*[!A-Za-z0-9]*) echo '{"ok":false,"error":"nilai tidak valid"}'; exit 0 ;; esac
+    case "$KEYS" in *" $k "*) ;; *) echo '{"ok":false,"error":"invalid key"}'; exit 0 ;; esac
+    case "$v" in ''|*[!A-Za-z0-9]*) echo '{"ok":false,"error":"invalid value"}'; exit 0 ;; esac
     [ -f "$CONF" ] || cp "$MODDIR/defaults/config.conf" "$CONF"
     if grep -q "^$k=" "$CONF"; then sed -i "s/^$k=.*/$k=$v/" "$CONF"; else echo "$k=$v" >> "$CONF"; fi
-    log "Setelan $k=$v"
+    log "Setting $k=$v"
     poke
     echo '{"ok":true}' ;;
   wl-add) list_add "$WL" "$@"; poke; echo '{"ok":true}' ;;
@@ -97,15 +98,17 @@ case "$c" in
     [ "$c" = freeze-now ] && touch "$STATE/now" || touch "$STATE/pulse"
     if daemon_pid >/dev/null; then poke; echo '{"ok":true}'
     elif start_daemon; then echo '{"ok":true,"started":true}'
-    else echo '{"ok":false,"error":"Daemon tidak bisa dijalankan, lihat log"}'; fi ;;
+    else echo '{"ok":false,"error":"Could not start the daemon, check the log"}'; fi ;;
   ram|cache|all) sh "$MODDIR/scripts/clean.sh" "$c" ;;
   live|info|apps|conf) sh "$MODDIR/scripts/status.sh" "$c" ;;
+  bridge) ensure_bridge; watchdog_pid >/dev/null || spawn "$MODDIR/scripts/watchdog.sh"; echo '{"ok":true}' ;;
+  ping) echo '{"ok":true}' ;;
   log)
     tail -n "${1:-150}" "$LOG" 2>/dev/null
     if [ -s "$STATE/daemon.err" ]; then
-      echo ""; echo "== error shell (daemon.err) =="
+      echo ""; echo "== shell errors (daemon.err) =="
       tail -n 25 "$STATE/daemon.err"
     fi ;;
   clearlog) : > "$LOG"; : > "$STATE/daemon.err"; echo '{"ok":true}' ;;
-  *) echo "Perintah: start stop restart set wl-add wl-del game-add game-del freeze-now thaw-now ram cache all live info apps conf log clearlog" ;;
+  *) echo "Commands: start stop restart set wl-add wl-del game-add game-del freeze-now thaw-now ram cache all live info apps conf log clearlog bridge ping" ;;
 esac

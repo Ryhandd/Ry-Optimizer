@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+: icon colors follow the user's wallpaper/theme (Material You) -->
+    <color name="ic_bg">@android:color/system_accent1_800</color>
+    <color name="ic_hex">@android:color/system_accent1_600</color>
+    <color name="ic_line">@android:color/system_accent1_200</color>
+    <color name="ic_r">@android:color/system_accent1_50</color>
+</resources>

@@ -1,4 +1,4 @@
-# Daftar game: profil performa aktif saat salah satu terlihat di layar
+# Games: the performance profile turns on while one of them is in use
 com.mobile.legends
 com.dts.freefireth
 com.dts.freefiremax

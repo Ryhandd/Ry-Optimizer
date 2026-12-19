@@ -1,33 +1,57 @@
 # Changelog
 
+## v1.1.0
+
+A big update: Ry Optimizer now has its own app, is fully in English, and every feature was re-tested on a real device (Android 17, KernelSU Next).
+
+### New
+- **Home-screen app.** A tiny app (about 50 KB) is installed together with the module and appears on your home screen right away, on install and on every update. It needs no root permission of its own.
+- **The WebUI button opens the app.** In KernelSU / KSU Next / APatch, tapping WebUI opens the Ry Optimizer app. Turn on *Stay in this WebUI* in Settings to keep using the WebUI.
+- **Themed icon.** The app icon follows your Material You colors (Android 12+) and supports themed icons (Android 13+).
+- **Light / Dark / Auto theme** in Settings.
+- **Fully English** UI, installer, logs and docs.
+
+### Fixed
+- Protecting apps, marking games, *Freeze now* and *Thaw briefly* did nothing in the WebUI. They work now.
+- Music players were frozen while playing on Android 16+. Apps playing audio, showing media controls or in a voice call are now always protected.
+- A root manager with a randomized package name (KSU Next "hide manager") could be frozen. Any app that opens the Ry Optimizer UI is now protected automatically.
+- Game mode stayed on for about 20 seconds after leaving a game on ColorOS. It now turns off within about 3 seconds.
+- Opening a floating window over a game turned game mode off. Game mode now stays on.
+- ColorOS overwrites the scheduler boost during games; the game profile is now re-applied on every tick and never lowers a boost the ROM already applies.
+- After a game, `top-app` uclamp could stay at `max` (a launch boost value was backed up by mistake). It is always restored to 0 now.
+- Clear cache took about 60 seconds; it now takes a few seconds.
+- The UI used a lot of CPU while open. It now stays around 3-10%.
+- Settings can no longer be saved before they are loaded.
+
+### Changed
+- Simpler installer output that looks clean on every screen size and DPI.
+- Root manager detection recognizes KernelSU Next and SukiSU Ultra.
+
 ## v1.0.1
 
-Perbaikan daemon dan WebUI.
+Daemon and WebUI fixes.
 
-- Daemon tidak lagi mati diam-diam. Penyebabnya: daemon yang dijalankan dari WebUI ikut grup proses aplikasi root manager, jadi ikut dibunuh atau dibekukan Android saat aplikasi itu ditutup. Sekarang daemon pindah ke cgroup root.
-- Watchdog baru: daemon otomatis dinyalakan ulang kalau mati, kecuali kamu sengaja menekan Stop.
-- File pid dan kunci dari boot sebelumnya dibersihkan saat boot, dan setiap pid dicek benar-benar milik Ry Optimizer. Sebelumnya nomor pid lama bisa dipakai proses lain sehingga daemon mengira dirinya sudah berjalan, dan Clear RAM/cache terkunci "pembersihan lain sedang berjalan".
-- Kalau FIFO atau logcat bermasalah, daemon pindah ke mode polling dan menghidupkan ulang pemantau event, bukan berhenti.
-- Deteksi aplikasi yang sedang dipakai memakai dua sumber, jadi aplikasi yang terbuka tidak ikut dibekukan di ROM dengan format dumpsys berbeda (Android 16/17, ColorOS/OxygenOS).
-- WebUI: tombol "Jalankan daemon" saat daemon mati, daemon dinyalakan otomatis saat WebUI dibuka, Bekukan/Cairkan sekarang ikut menyalakan daemon, Restart/Stop menunggu hasil asli dan menampilkan error-nya.
-- WebUI tidak bisa macet lagi kalau root manager tidak membalas perintah (ada batas waktu).
-- Clear cache lebih cepat dan tidak menghapus code_cache aplikasi yang sedang berjalan (mencegah crash).
-- Hasil Clear RAM/cache dan data monitor selalu JSON yang valid.
-- "Lihat log" juga menampilkan error shell daemon untuk diagnosa.
+- The daemon no longer dies silently. When started from the WebUI it belonged to the root manager app's process group and was killed or frozen together with it. It now moves itself to the root cgroup.
+- New watchdog: the daemon is restarted automatically if it dies, unless you pressed Stop.
+- Stale pid and lock files from the previous boot are cleared at boot, and every pid is checked to really belong to Ry Optimizer.
+- If the FIFO or logcat fails, the daemon switches to polling and restarts the event watcher instead of stopping.
+- The app in use is detected from two sources, so it is never frozen on ROMs with a different dumpsys format.
+- WebUI: *Start daemon* button when the daemon is off, auto-start when the WebUI opens, real results and errors for Restart/Stop, and the UI can no longer hang when the root manager doesn't respond.
+- Faster, safer cache cleaning, always-valid JSON, and shell errors shown in *View log*.
 
 ## v1.0.0
 
-Rilis pertama.
+First release.
 
-- Freezer proses latar: hanya aplikasi yang tampil di layar yang berjalan (mendukung split screen, jendela mengambang, PiP, layar lipat).
-- Tiga metode freeze otomatis: ActivityManager (Android 14+), cgroup v2, SIGSTOP.
-- Deteksi perpindahan aplikasi instan lewat event sistem.
-- Pengecualian aplikasi dari WebUI, plus perlindungan otomatis untuk keyboard, launcher, aksesibilitas, autofill, telepon/SMS default, VPN, dan pemutar media.
-- Profil game Seimbang dan Maksimal (uclamp/schedtune, governor CPU/GPU, mode performa Android 12+, game mode panel sentuh).
-- Clear RAM dan clear cache dalam (tanpa dalvik-cache).
-- Auto clear RAM saat RAM menipis dan auto clear cache saat layar mati.
-- Tweak kernel ringan yang bisa dikembalikan.
-- Pencairan berkala agar notifikasi aplikasi beku tetap masuk.
-- WebUI: Beranda, Aplikasi, Monitor real-time, Setelan.
-- Tombol Action (Magisk 28+, KernelSU, APatch) untuk Boost RAM cepat.
-- Update dari root manager lewat `updateJson`.
+- Background freezer: only the app on screen runs (split screen, floating windows, PiP and foldable screens supported).
+- Three automatic freeze methods: ActivityManager (Android 14+), cgroup v2, SIGSTOP.
+- Instant app-switch detection through system events.
+- Protected apps from the WebUI, plus automatic protection for the keyboard, launcher, accessibility, autofill, default dialer/SMS, VPN and media players.
+- Balanced and Max game profiles (uclamp/schedtune, CPU/GPU governor, Android 12+ performance mode, touch panel game mode).
+- Clear RAM and deep cache clean (dalvik-cache untouched).
+- Auto clear RAM when memory runs low and auto clear cache while the screen is off.
+- Reversible light kernel tweaks.
+- Periodic thaw so notifications of frozen apps still arrive.
+- WebUI: Home, Apps, live Monitor, Settings.
+- Action button (Magisk 28+, KernelSU, APatch) for a quick RAM boost.
+- Updates from the root manager through `updateJson`.

@@ -1,6 +1,6 @@
 #!/system/bin/sh
-# Ry Optimizer - data untuk WebUI (JSON)
-# Pemakaian: status.sh live|info|apps|conf
+# Ry Optimizer - JSON data for the app / WebUI
+# Usage: status.sh live|info|apps|conf
 
 MODDIR=${0%/*}; MODDIR=${MODDIR%/scripts}
 . "$MODDIR/scripts/common.sh"
@@ -63,6 +63,8 @@ info() {
   if [ -d /data/adb/ksu ]; then
     root="KernelSU"
     [ -n "$(getprop ro.ksun.version 2>/dev/null)" ] && root="KernelSU Next"
+    /data/adb/ksud --help 2>/dev/null | head -n 1 | grep -qi next && root="KernelSU Next"
+    /data/adb/ksud --help 2>/dev/null | head -n 1 | grep -qi suki && root="SukiSU Ultra"
     pm path com.rifsxd.ksunext >/dev/null 2>&1 && root="KernelSU Next"
     pm path com.sukisu.ultra >/dev/null 2>&1 && root="SukiSU Ultra"
   fi

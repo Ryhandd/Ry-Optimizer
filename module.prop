@@ -1,7 +1,7 @@
 id=ry_optimizer
 name=Ry Optimizer
-version=v1.0.1
-versionCode=101
+version=v1.1.0
+versionCode=110
 author=Ryhandd
-description=Freezer proses latar berbasis kernel (cgroup/ActivityManager), profil game, clear RAM & cache dalam, dengan WebUI.
+description=Kernel-level background freezer, game profile, deep RAM & cache cleaner. Comes with an app and a WebUI.
 updateJson=https://raw.githubusercontent.com/Ryhandd/Ry-Optimizer/main/update.json

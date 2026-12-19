@@ -3,3 +3,5 @@ dist/
 .claude/
 .DS_Store
 Thumbs.db
+android/build/
+android/keystore.jks
