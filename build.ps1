@@ -9,7 +9,7 @@ $out  = Join-Path $root "dist\Ry-Optimizer-$ver.zip"
 New-Item -ItemType Directory -Force (Split-Path $out) | Out-Null
 if (Test-Path $out) { Remove-Item $out -Force }
 
-$include = @('META-INF', 'scripts', 'webroot', 'defaults', 'apk', 'module.prop', 'customize.sh', 'service.sh', 'action.sh', 'uninstall.sh')
+$include = @('META-INF', 'scripts', 'webroot', 'defaults', 'RyOptimizer.apk', 'module.prop', 'customize.sh', 'service.sh', 'action.sh', 'uninstall.sh')
 $zip = [System.IO.Compression.ZipFile]::Open($out, 'Create')
 try {
   foreach ($item in $include) {

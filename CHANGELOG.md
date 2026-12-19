@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.1.1
+
+### Changed
+- **The app now lives inside the module ZIP only**, the same way AZenith does it. There is no separate APK in the release any more: flashing or updating the module installs the app straight from the ZIP, with nothing extra to download.
+- **Updating replaces the old app automatically.** The app already on your phone (from v1.1.0 or a manual install) is replaced in place, so your home-screen icon and theme choice stay. If the old copy was signed with a different key, it is removed first and the new one installed.
+- The installer cleans up after itself: the APK is not kept in the module folder once the app is installed.
+
 ## v1.1.0
 
 A big update: Ry Optimizer now has its own app, is fully in English, and every feature was re-tested on a real device (Android 17, KernelSU Next).

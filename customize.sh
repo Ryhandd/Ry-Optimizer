@@ -81,30 +81,50 @@ done
 ok "Module files installed"
 
 # ---------- App ----------
+# Same approach as AZenith: the app ships inside this ZIP and is installed
+# from it right here. Nothing extra to download, and an older copy of the
+# app (from an earlier version or a manual install) is replaced in place,
+# so its home-screen icon stays where it is.
 section "App"
-APK="$MODPATH/apk/RyOptimizer.apk"
-app_install() {
-  TMP=/data/local/tmp/ry_optimizer.apk
-  cp -f "$APK" "$TMP" && chmod 644 "$TMP"
-  r=$(pm install -r "$TMP" 2>&1)
-  case "$r" in
-    *Success*) ;;
-    *UPDATE_INCOMPATIBLE*|*SIGNATURE*|*VERSION_DOWNGRADE*)
-      # Different signature or newer test build: reinstall cleanly
-      pm uninstall "$APP" >/dev/null 2>&1
-      r=$(pm install -r "$TMP" 2>&1) ;;
-    *)
-      # Some ROMs block installs from a file path: stream it instead
-      r=$(cat "$TMP" | pm install -r -S "$(wc -c < "$TMP")" 2>&1) ;;
-  esac
-  rm -f "$TMP"
+APK="$MODPATH/RyOptimizer.apk"
+TMP=/data/local/tmp/ry_optimizer.apk
+pm_try() {
+  r=$(pm install -r -d --user 0 "$TMP" 2>&1)
   case "$r" in *Success*) return 0 ;; esac
+  r=$(cmd package install -r -d --user 0 "$TMP" 2>&1)
+  case "$r" in *Success*) return 0 ;; esac
+  # Some ROMs block installs from a file path: stream the APK instead
+  r=$(cat "$TMP" | pm install -r -d --user 0 -S "$(wc -c < "$TMP")" 2>&1)
+  case "$r" in *Success*) return 0 ;; esac
+  return 1
+}
+app_install() {
+  cp -f "$APK" "$TMP" && chmod 644 "$TMP" || { r="cannot copy the APK"; return 1; }
+  pm_try
+  rc=$?
+  if [ $rc != 0 ]; then
+    case "$r" in
+      *UPDATE_INCOMPATIBLE*|*INCONSISTENT_CERTIFICATES*|*SIGNATURE*|*signatures*)
+        # Old app signed with a different key: remove it, then install the new one
+        info "Replacing the old app"
+        pm uninstall --user 0 "$APP" >/dev/null 2>&1 || pm uninstall "$APP" >/dev/null 2>&1
+        pm_try; rc=$? ;;
+    esac
+  fi
+  rm -f "$TMP"
+  [ $rc = 0 ] && return 0
   warn "$(echo "$r" | tail -n 1)"
   return 1
 }
 if [ -f "$APK" ]; then
-  step "Installing the Ry Optimizer app"
+  if pm path "$APP" 2>/dev/null | grep -q package:; then
+    step "Updating the Ry Optimizer app"
+  else
+    step "Installing the Ry Optimizer app"
+  fi
   if app_install; then
+    pm enable --user 0 "$APP" >/dev/null 2>&1
+    rm -f "$APK"
     ok "Done. Ry Optimizer is on your home screen."
     # Start the app's root service now so the app works before the reboot
     if [ -d "/data/data/$APP" ]; then
@@ -112,8 +132,8 @@ if [ -f "$APK" ]; then
     fi
   else
     warn "Could not install the app."
-    info "Install apk/RyOptimizer.apk from the"
-    info "module zip manually, or use the WebUI."
+    info "You can still use the WebUI in your"
+    info "root manager. Try flashing again later."
   fi
 fi
 

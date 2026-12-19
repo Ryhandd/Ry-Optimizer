@@ -211,7 +211,7 @@ Ry-Optimizer/
 ├── uninstall.sh            # thaw everything, remove data & app
 ├── module.prop
 ├── update.json             # update info for root managers
-├── apk/RyOptimizer.apk     # the home-screen app (built from android/)
+├── RyOptimizer.apk         # the home-screen app, installed from the ZIP (built from android/)
 ├── android/                # app source: one Activity + WebView, no dependencies
 ├── defaults/               # default config, games & protected apps
 ├── scripts/
@@ -229,7 +229,7 @@ Ry-Optimizer/
 
 ## 🛠️ Building and releasing
 
-- **App:** `bash android/build.sh` (Android SDK 36 + JDK 17, no Gradle). Output: `apk/RyOptimizer.apk`.
+- **App:** `bash android/build.sh` (Android SDK 36 + JDK 17, no Gradle). Output: `RyOptimizer.apk`.
 - **Module ZIP (Windows):** `powershell -ExecutionPolicy Bypass -File build.ps1` → `dist/`.
 - **Release:** bump `version` / `versionCode` in `module.prop` and `update.json`, add a `## vX.Y.Z` entry to `CHANGELOG.md`, commit, then push a matching tag (`git tag vX.Y.Z && git push origin main --tags`). GitHub Actions builds the ZIP and publishes the release.
 

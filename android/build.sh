@@ -45,12 +45,11 @@ if [ ! -f "$KS" ]; then
   keytool -genkeypair -keystore "$KS" -storepass ryoptimizer -keypass ryoptimizer -alias ry \
     -keyalg RSA -keysize 2048 -validity 36500 -dname "CN=Ryhandd, O=Ry Optimizer" >/dev/null 2>&1
 fi
-mkdir -p "$ROOT/apk"
 SIGN="$BT/apksigner"; [ -f "$SIGN.bat" ] && SIGN="$SIGN.bat"
 "$SIGN" sign --ks "$KS" --ks-pass pass:ryoptimizer --ks-key-alias ry \
-  --out "$ROOT/apk/RyOptimizer.apk" "$OUT/aligned.apk"
-python - "$ROOT/apk" <<'PY'
+  --out "$ROOT/RyOptimizer.apk" "$OUT/aligned.apk"
+python - "$ROOT" <<'PY'
 import os, sys, glob
 for f in glob.glob(os.path.join(sys.argv[1], '*.idsig')): os.remove(f)
 PY
-ls -l "$ROOT/apk/RyOptimizer.apk"
+ls -l "$ROOT/RyOptimizer.apk"

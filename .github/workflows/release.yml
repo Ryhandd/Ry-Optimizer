@@ -26,10 +26,9 @@ jobs:
         run: |
           mkdir -p dist
           ZIP="dist/Ry-Optimizer-$VER.zip"
-          test -f apk/RyOptimizer.apk || { echo "::error::apk/RyOptimizer.apk is missing"; exit 1; }
-          zip -r9 "$ZIP" META-INF scripts webroot defaults apk \
+          test -f RyOptimizer.apk || { echo "::error::RyOptimizer.apk is missing"; exit 1; }
+          zip -r9 "$ZIP" META-INF scripts webroot defaults RyOptimizer.apk \
             module.prop customize.sh service.sh action.sh uninstall.sh
-          cp apk/RyOptimizer.apk "dist/Ry-Optimizer-App-$VER.apk"
           (cd dist && sha256sum "Ry-Optimizer-$VER.zip" > "Ry-Optimizer-$VER.zip.sha256")
           unzip -l "$ZIP"
 
@@ -39,7 +38,7 @@ jobs:
           {
             echo
             echo "### Install"
-            echo "Download \`Ry-Optimizer-$VER.zip\` below and install it with Magisk / KernelSU / KernelSU Next / SukiSU / APatch, then reboot. The Ry Optimizer app is installed automatically. Already installed? Just tap **Update** in your root manager."
+            echo "Download \`Ry-Optimizer-$VER.zip\` below and install it with Magisk / KernelSU / KernelSU Next / SukiSU / APatch, then reboot. The Ry Optimizer app is inside the ZIP and is installed automatically, no separate download. Already installed? Just tap **Update** in your root manager."
           } >> notes.md
           cat notes.md
 
@@ -51,4 +50,3 @@ jobs:
           files: |
             dist/*.zip
             dist/*.sha256
-            dist/*.apk
