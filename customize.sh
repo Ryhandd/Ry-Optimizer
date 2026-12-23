@@ -62,7 +62,7 @@ if [ ! -f "$DATA/config.conf" ]; then
 else
   step "Keeping your current settings"
   # Add keys introduced in this version without touching existing settings
-  grep -E '^[A-Z_]+=' "$MODPATH/defaults/config.conf" | while IFS== read -r k v; do
+  grep -E '^[A-Z_]+=' "$MODPATH/defaults/config.conf" | while IFS='=' read -r k v; do
     grep -q "^$k=" "$DATA/config.conf" || echo "$k=$v" >> "$DATA/config.conf"
   done
 fi
