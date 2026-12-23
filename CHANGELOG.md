@@ -1,5 +1,37 @@
 # Changelog
 
+## v1.2.0
+
+### New
+- **Automatic game detection.** New games are marked by themselves when you open them (Android 13+) or when you open the app (Android 10+). A game you unmark stays unmarked.
+- **Heat protection.** The Max game profile drops to Balanced when the battery reaches 43°C and returns after it cools down by 3°C. Adjustable in Settings.
+- **Quick Settings tiles** for Focus Mode and Boost RAM. Add them from Settings → Quick Settings tiles.
+- **Backup & restore** of settings, protected apps and games, in `Download/RyOptimizer-backup.txt`.
+- **Indonesian language**, next to English, in Settings → Language.
+- **System apps (optional).** Pick system apps such as YouTube to freeze, under Apps → System. Nothing is picked by default, and apps your phone depends on are not offered.
+- **More automatic protection:** apps with an alarm set, screen recorders, NFC payment and wallet, watch companions, apps that read notifications, the assistant and call screening.
+
+### Fixed
+- **Clear cache could delete another app's files** if an app had turned its cache folder into a link. Links are never followed now.
+- **Apps were not really frozen on some ROMs** (seen on ColorOS 17): Android reported success without freezing anything. Ry Optimizer now checks in the kernel and switches to a method that works. The new cgroup layout of Android 17 is supported.
+- **After a forced power-off** (holding the power button), `module.prop` or the settings could come back blank, and the module could disappear from the root manager. Files are written safely now, and damaged ones repair themselves.
+- Changing the check interval could stop the daemon itself on Android, so freezing paused until the watchdog restarted it.
+- Two daemons could start in the same second at boot and work against each other.
+- The app crashed on Android 10.
+- Removing the module left the app behind. It is uninstalled at the next boot now.
+- If the daemon was killed during a game, the game profile stayed on after leaving it.
+- Android's own Game Mode setting of a game was overwritten. Your choice is restored now.
+- The app showed the version of the previous release.
+- Protecting many suggested apps at once could fail.
+
+### Lighter and safer
+- Checks run 5 times less often while the screen is off. App switches still react instantly.
+- Files that change on every check are kept in RAM instead of storage.
+- Clear cache skips protected apps and apps playing media, and no longer touches `files/.cache`.
+- The automatic RAM boost no longer drops the page cache, which made games load slower. The Boost RAM button still does.
+- If the daemon keeps failing, the watchdog waits longer between restarts.
+- Every setting is checked before it is saved.
+
 ## v1.1.1
 
 ### Changed

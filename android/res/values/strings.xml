@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tile_focus">Focus Mode</string>
+    <string name="tile_boost">Boost RAM</string>
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="tap_to_boost">Tap to boost</string>
+    <string name="boosting">Working…</string>
+    <string name="freed">%1$d MB freed</string>
+    <string name="no_service">Not running</string>
+</resources>

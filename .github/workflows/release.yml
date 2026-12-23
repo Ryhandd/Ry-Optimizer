@@ -8,7 +8,14 @@ permissions:
   contents: write
 
 jobs:
+  # A release is only built when every check passes
+  check:
+    uses: ./.github/workflows/check.yml
+    permissions:
+      contents: read
+
   release:
+    needs: check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,6 +27,7 @@ jobs:
             echo "::error::module.prop version ($VER) does not match the tag ($GITHUB_REF_NAME)"
             exit 1
           fi
+          grep -q "\"version\": \"$VER\"" update.json || { echo "::error::update.json does not point to $VER"; exit 1; }
           echo "VER=$VER" >> "$GITHUB_ENV"
 
       - name: Build module ZIP
@@ -28,7 +36,7 @@ jobs:
           ZIP="dist/Ry-Optimizer-$VER.zip"
           test -f RyOptimizer.apk || { echo "::error::RyOptimizer.apk is missing"; exit 1; }
           zip -r9 "$ZIP" META-INF scripts webroot defaults RyOptimizer.apk \
-            module.prop customize.sh service.sh action.sh uninstall.sh
+            module.prop customize.sh service.sh action.sh uninstall.sh LICENSE
           (cd dist && sha256sum "Ry-Optimizer-$VER.zip" > "Ry-Optimizer-$VER.zip.sha256")
           unzip -l "$ZIP"
 

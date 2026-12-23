@@ -41,7 +41,7 @@ fi
 section "Compatibility"
 AM=0; CG=0
 [ "$API" -ge 34 ] && AM=1
-ls /sys/fs/cgroup/uid_*/cgroup.freeze >/dev/null 2>&1 && CG=1
+{ ls /sys/fs/cgroup/uid_*/cgroup.freeze || ls /sys/fs/cgroup/apps/uid_*/cgroup.freeze; } >/dev/null 2>&1 && CG=1
 [ $AM = 1 ] && ok "ActivityManager freezer"
 [ $CG = 1 ] && ok "cgroup v2 freezer"
 ok "SIGSTOP freezer (fallback)"
@@ -66,11 +66,20 @@ else
     grep -q "^$k=" "$DATA/config.conf" || echo "$k=$v" >> "$DATA/config.conf"
   done
 fi
+# A leftover from removing the module earlier would uninstall the app again
+rm -f /data/adb/service.d/ry_optimizer_cleanup.sh
+# First update with automatic game detection: default games the user removed stay removed
+if [ -f "$DATA/games.txt" ] && [ ! -f "$DATA/games-ignore.txt" ]; then
+  grep -vE '^(#|$)' "$MODPATH/defaults/games.txt" | grep -vxFf "$DATA/games.txt" > "$DATA/games-ignore.txt"
+fi
 [ -f "$DATA/whitelist.txt" ] || cp "$MODPATH/defaults/whitelist.txt" "$DATA/whitelist.txt"
 [ -f "$DATA/games.txt" ] || cp "$MODPATH/defaults/games.txt" "$DATA/games.txt"
 GN=$(grep -cvE '^(#|$)' "$DATA/games.txt")
 WN=$(grep -cvE '^(#|$)' "$DATA/whitelist.txt")
 step "Games: $GN, protected apps: $WN"
+
+# Clean copy, used to repair module.prop after a forced power-off
+cp "$MODPATH/module.prop" "$MODPATH/defaults/module.prop"
 
 step "Setting file permissions"
 set_perm_recursive "$MODPATH" 0 0 0755 0644
@@ -136,6 +145,8 @@ if [ -f "$APK" ]; then
     info "root manager. Try flashing again later."
   fi
 fi
+
+sync   # everything on storage before the reboot
 
 # ---------- How to use ----------
 section "How to use"

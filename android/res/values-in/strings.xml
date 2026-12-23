@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tile_focus">Mode Fokus</string>
+    <string name="tile_boost">Boost RAM</string>
+    <string name="on">Aktif</string>
+    <string name="off">Mati</string>
+    <string name="tap_to_boost">Ketuk untuk boost</string>
+    <string name="boosting">Memproses…</string>
+    <string name="freed">%1$d MB dibebaskan</string>
+    <string name="no_service">Tidak berjalan</string>
+</resources>

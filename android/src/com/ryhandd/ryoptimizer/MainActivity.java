@@ -16,8 +16,6 @@ import android.os.Looper;
 import android.util.LruCache;
 import android.view.View;
 import android.view.Window;
-import android.view.WindowInsets;
-import android.view.WindowInsetsController;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -32,10 +30,6 @@ import org.json.JSONObject;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.InetSocketAddress;
-import java.net.Socket;
-import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -50,8 +44,7 @@ import java.util.regex.Pattern;
 public class MainActivity extends Activity {
 
     private static final String HOST = "ry.app";
-    private static final int PORT = 47321;
-    private static final Pattern ARGS = Pattern.compile("[A-Za-z0-9_. -]{1,400}");
+    private static final Pattern ARGS = Pattern.compile("[A-Za-z0-9_. -]{1,4000}");
     private static final Pattern CALLBACK = Pattern.compile("[A-Za-z0-9_]{1,80}");
     private static final Map<String, String> MIME = new HashMap<>();
 
@@ -76,16 +69,8 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         Window w = getWindow();
-        w.setDecorFitsSystemWindows(false);
-
         root = new FrameLayout(this);
-        // Keep content clear of the status bar, navigation bar, notch and keyboard
-        root.setOnApplyWindowInsetsListener((v, insets) -> {
-            android.graphics.Insets i = insets.getInsets(WindowInsets.Type.systemBars()
-                    | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
-            v.setPadding(i.left, i.top, i.right, i.bottom);
-            return WindowInsets.CONSUMED;
-        });
+        Bars.edgeToEdge(w, root);
 
         if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             WebView.setWebContentsDebuggingEnabled(true); // debug builds only
@@ -117,12 +102,7 @@ public class MainActivity extends Activity {
     /** Background and system bar icon colors follow the UI theme (light/dark). */
     private void applyBars(boolean light) {
         root.setBackgroundColor(light ? 0xFFEEF2F6 : 0xFF07090C);
-        WindowInsetsController c = getWindow().getInsetsController();
-        if (c != null) {
-            int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                    | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-            c.setSystemBarsAppearance(light ? mask : 0, mask);
-        }
+        Bars.setLight(getWindow(), light);
     }
 
     @Override
@@ -235,7 +215,7 @@ public class MainActivity extends Activity {
                 int code;
                 String out;
                 try {
-                    out = call(args);
+                    out = Ctl.call(args);
                     code = out.startsWith("ERR ") ? 401 : 0;
                 } catch (Exception e) {
                     out = "";
@@ -268,6 +248,28 @@ public class MainActivity extends Activity {
             return res.toString();
         }
 
+        /** Installed games, by the category the developer declared: ["package", ...] */
+        @SuppressWarnings("deprecation")
+        @JavascriptInterface
+        public String games() {
+            JSONArray res = new JSONArray();
+            try {
+                for (ApplicationInfo ai : getPackageManager().getInstalledApplications(0)) {
+                    if (ai.category == ApplicationInfo.CATEGORY_GAME || (ai.flags & ApplicationInfo.FLAG_IS_GAME) != 0) {
+                        res.put(ai.packageName);
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+            return res.toString();
+        }
+
+        /** Offer a Quick Settings tile ("focus" / "boost"). False: Android is too old, add it by hand. */
+        @JavascriptInterface
+        public boolean addTile(String name) {
+            return Tiles.add(MainActivity.this, name);
+        }
+
         @JavascriptInterface
         public void setTheme(boolean light) {
             ui.post(() -> applyBars(light));
@@ -289,21 +291,5 @@ public class MainActivity extends Activity {
         ui.post(() -> {
             if (web != null) web.evaluateJavascript(js, null);
         });
-    }
-
-    private static String call(String args) throws Exception {
-        try (Socket s = new Socket()) {
-            s.connect(new InetSocketAddress("127.0.0.1", PORT), 2000);
-            s.setSoTimeout(180000);
-            OutputStream o = s.getOutputStream();
-            o.write((args + "\n").getBytes(StandardCharsets.UTF_8));
-            o.flush();
-            InputStream in = s.getInputStream();
-            ByteArrayOutputStream buf = new ByteArrayOutputStream();
-            byte[] b = new byte[8192];
-            int n;
-            while ((n = in.read(b)) > 0) buf.write(b, 0, n);
-            return buf.toString("UTF-8").trim();
-        }
     }
 }

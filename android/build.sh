@@ -24,8 +24,9 @@ cp -r "$ROOT/webroot/." "$OUT/assets/webroot/"
 
 javac -nowarn -source 11 -target 11 -encoding UTF-8 -classpath "$JAR" \
   -d "$OUT/classes" $(find src "$OUT/gen" -name '*.java') 2>&1 | grep -v 'bootstrap class path\|^1 warning\|^warning' || true
+test -f "$OUT/classes/com/ryhandd/ryoptimizer/MainActivity.class" || { echo "javac failed"; exit 1; }
 D8="$BT/d8"; [ -f "$D8.bat" ] && D8="$D8.bat"
-"$D8" --release --min-api 29 --lib "$JAR" --output "$OUT/dex" $(find "$OUT/classes" -name '*.class')
+"$D8" --release --min-api 29 --lib "$JAR" --output "$OUT/dex" "$OUT"/classes/com/ryhandd/ryoptimizer/*.class
 
 # Rebuild the APK with classes.dex. resources.arsc must be stored uncompressed (targetSdk 30+).
 python - "$OUT/base.apk" "$OUT/dex/classes.dex" "$OUT/full.apk" <<'PY'

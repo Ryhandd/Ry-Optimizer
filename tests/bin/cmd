@@ -1,0 +1,19 @@
+#!/bin/sh
+# Fake Android `cmd`, answers from $F (see tests/run.sh)
+echo "cmd $*" >> "$F/calls"
+case "$1 $2" in
+  "activity help") echo "  freeze [--sticky] <process>" ;;
+  "package list")
+    case "$*" in
+      *-s*) cat "$F/syspkgs" ;;
+      *-U*) sed 's/^\([^ ]*\) \(.*\)/package:\1 uid:\2/' "$F/pkgs" ;;
+      *) sed 's/^\([^ ]*\) .*/package:\1/' "$F/pkgs" ;;
+    esac ;;
+  "package query-activities") sed 's|^|  |; s|$|/.Main|' "$F/icons" ;;
+  "package resolve-activity") echo "priority=0"; echo "com.launcher/.Home" ;;
+  "game list-modes") m=$(sed -n "s/^$3 //p" "$F/gamemodes" | tail -n 1); echo "$3 current mode: ${m:-unsupported}, available game modes: [standard,performance]" ;;
+  "game mode") echo "$4 $3" >> "$F/gamemodes" ;;
+  "role get-role-holders") [ "$3" = android.app.role.WALLET ] && echo com.wallet ;;
+  "companiondevice list") cat "$F/companion" 2>/dev/null ;;
+esac
+exit 0

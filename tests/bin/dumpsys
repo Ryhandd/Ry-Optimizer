@@ -1,0 +1,10 @@
+#!/bin/sh
+case "$1 $2" in
+  "activity activities") while read -r p; do echo "    mResumedActivity: ActivityRecord{1a2b u0 $p/.Main t12}"; done < "$F/focus" ;;
+  "window visible") while read -r p; do echo "  Window #1 Window{9f u0 $p/$p.Main}:"; done < "$F/vis" ;;
+  "power "*) echo "  mWakefulness=$(cat "$F/screen")" ;;
+  "alarm "*) cat "$F/alarm" 2>/dev/null ;;
+  "media_projection "*) cat "$F/projection" 2>/dev/null ;;
+  "media_session "*) cat "$F/session" 2>/dev/null ;;
+  "audio "*) cat "$F/audio" 2>/dev/null ;;
+esac

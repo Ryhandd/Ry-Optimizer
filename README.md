@@ -32,14 +32,18 @@ Only the app you are using gets to run. Everything else is frozen until you need
 |---|---|---|
 | ❄️ | **Background freezer** | Apps that are not on screen are frozen at kernel level. Split screen, floating windows, PiP and foldable screens are detected, so every app you can see keeps running. |
 | 🛡️ | **Protected apps** | Pick apps that must keep running in the background (WhatsApp, Discord, music, alarms, VPN) with one tap. |
-| 🎮 | **Game profile** | While a game is in use, the scheduler prioritizes it, background apps are frozen instantly and Android's performance mode is requested. Everything is restored when you leave the game. A floating window over the game keeps game mode on. |
-| 🎵 | **Smart protection** | Apps playing audio or showing media controls, voice calls, the keyboard, launcher, accessibility, autofill, default dialer/SMS, live wallpaper, active VPN and your root manager are never frozen. |
-| ⚡ | **Boost RAM** | Stops background apps, then `drop_caches` and `compact_memory`. |
-| 🧹 | **Deep cache clean** | Cache of every app for every user, WebView caches, `Android/data/*/cache`, thumbnails, logs, tombstones, ANR traces and unused dexopt files. dalvik-cache is never touched. |
+| 🎮 | **Game profile** | Games are detected automatically. While one is in use, the scheduler prioritizes it, background apps are frozen instantly and Android's performance mode is requested. Everything is restored when you leave the game. A floating window over the game keeps game mode on. |
+| 🌡️ | **Heat protection** | The Max profile drops to Balanced when the battery gets hot (43°C by default) and returns after it cools down. |
+| 🎵 | **Smart protection** | Apps playing audio or showing media controls, voice calls, the keyboard, launcher, accessibility, autofill, default dialer/SMS, live wallpaper, active VPN, assistant, NFC payment, watch companion, screen recorder, apps with an alarm set and your root manager are never frozen. |
+| ⚡ | **Boost RAM** | Stops background apps, then `drop_caches` and `compact_memory`. Protected apps are left alone. |
+| 🧹 | **Deep cache clean** | Cache of every app for every user (except protected apps), WebView caches, `Android/data/*/cache`, thumbnails, logs, tombstones, ANR traces and unused dexopt files. dalvik-cache is never touched. |
 | ⏱️ | **Automation** | Clears RAM when it runs low and clears cache on a schedule while the screen is off. |
 | 🧩 | **Light kernel tweaks** | Limits background CPU and turns off unneeded kernel logging. Every original value is backed up and restored. |
 | 📊 | **Live monitor** | CPU, temperature, RAM, per-core frequency, GPU, battery and the list of frozen apps. |
-| 📱 | **Home-screen app** | A tiny app (about 50 KB) is installed with the module. Its icon follows your Material You colors, and the UI has Auto, Light and Dark themes. |
+| 📱 | **Home-screen app** | A tiny app (about 60 KB) is installed with the module. Its icon follows your Material You colors, and the UI has Auto, Light and Dark themes. |
+| 🔘 | **Quick Settings tiles** | Focus Mode and Boost RAM right from the notification panel. |
+| 💾 | **Backup & restore** | Settings and app lists in one file in your Download folder. |
+| 🌐 | **English & Indonesian** | Switch in Settings → Language. |
 | 🔄 | **One-tap updates** | Supports `updateJson`, so new versions show up right in your root manager. |
 
 Nothing in your system UI, overlays or the `/system` partition is changed.
@@ -129,6 +133,8 @@ su -c sh /data/adb/modules/ry_optimizer/scripts/ctl.sh <command>
 | `freeze-now` / `thaw-now` | Freeze now / thaw briefly |
 | `wl-add <pkg>` / `wl-del <pkg>` | Add / remove a protected app |
 | `game-add <pkg>` / `game-del <pkg>` | Add / remove a game |
+| `sys-add <pkg>` / `sys-del <pkg>` | Allow / stop freezing a system app (`sysapps` lists them) |
+| `backup` / `restore` | Save / load `Download/RyOptimizer-backup.txt` |
 | `set <KEY> <value>` | Change a setting |
 | `live` / `info` / `apps` / `conf` | Status as JSON |
 | `log` | Show the daemon log |
@@ -149,12 +155,14 @@ Stored in `/data/adb/ry_optimizer/config.conf` and kept across module updates.
 | `THAW_INTERVAL` | `0` | Thaw everything every N minutes so notifications arrive (0 = off) |
 | `GAME_PROFILE` | `balanced` | `off`, `balanced`, `max` |
 | `GAME_BOOST_RAM` | `1` | Boost RAM when a game starts |
+| `THERMAL_LIMIT` | `43` | Battery temperature (°C) that turns Max into Balanced (0 = off) |
+| `AUTO_GAME` | `1` | Detect games automatically |
 | `KERNEL_TWEAK` | `1` | Light kernel tweaks |
 | `AUTO_RAM` | `1` | Auto clear RAM |
 | `RAM_THRESHOLD` | `15` | Available RAM (%) that triggers auto clear |
 | `AUTO_CACHE_HOURS` | `12` | Auto clear cache every N hours while the screen is off (0 = off) |
 
-Other files: `whitelist.txt` (protected apps), `games.txt` (games), `ryopt.log` (log).
+Other files: `whitelist.txt` (protected apps), `games.txt` (games), `games-ignore.txt` (games you unmarked), `sysapps.txt` (system apps you allowed to freeze), `ryopt.log` (log).
 
 ## ⚠️ Good to know
 
@@ -162,7 +170,7 @@ Other files: `whitelist.txt` (protected apps), `games.txt` (games), `ryopt.log` 
 > A frozen app **does not receive notifications** until you open it. Protect your chat apps, or turn on **Periodic thaw**.
 
 > [!WARNING]
-> **Alarms from third-party apps** won't ring while the app is frozen. Protect that alarm app. The built-in clock app is always safe.
+> Apps with an **alarm clock** set are protected automatically. **Reminders and timers** of other apps can still be late while the app is frozen, so protect the apps you rely on.
 
 - Freezing saves **CPU and battery**, not RAM. For RAM, use **Boost RAM**.
 - The **Max** game profile uses the `performance` governor, so the phone runs hotter and may throttle sooner. **Balanced** is better for long sessions.
@@ -191,7 +199,7 @@ Reboot once after installing or updating the module. The service starts at boot.
 <details>
 <summary><b>My game isn't detected.</b></summary>
 
-Open **Apps** and tap the 🎮 icon on that game.
+Its developer did not declare it as a game. Open **Apps** and tap the 🎮 icon on it.
 </details>
 
 <details>
@@ -224,19 +232,23 @@ Ry-Optimizer/
 │   ├── clean.sh            # Boost RAM & cache clean
 │   ├── status.sh           # JSON data for the UI
 │   └── ctl.sh              # command interface
-└── webroot/                # UI (HTML, CSS, JS, no dependencies)
+├── webroot/                # UI (HTML, CSS, JS, no dependencies)
+└── tests/                  # checks and module tests on a fake Android
 ```
 
 ## 🛠️ Building and releasing
 
 - **App:** `bash android/build.sh` (Android SDK 36 + JDK 17, no Gradle). Output: `RyOptimizer.apk`.
 - **Module ZIP (Windows):** `powershell -ExecutionPolicy Bypass -File build.ps1` → `dist/`.
-- **Release:** bump `version` / `versionCode` in `module.prop` and `update.json`, add a `## vX.Y.Z` entry to `CHANGELOG.md`, commit, then push a matching tag (`git tag vX.Y.Z && git push origin main --tags`). GitHub Actions builds the ZIP and publishes the release.
+- **Tests:** `bash tests/run.sh` (no phone needed), `node tests/check_i18n.js`, `python tests/check_apk.py`. They also run on every push and before every release.
+- **Release:** bump `version` / `versionCode` in `module.prop` and `update.json`, add a `## vX.Y.Z` entry to `CHANGELOG.md`, commit, rebuild the app, then push a matching tag (`git tag vX.Y.Z && git push origin main --tags`). GitHub Actions builds the ZIP and publishes the release.
 
 ---
 
 <div align="center">
 
 Made by **[Ryhandd](https://github.com/Ryhandd)** · If Ry Optimizer helps you, a ⭐ on this repo means a lot.
+
+Released under the [MIT License](LICENSE).
 
 </div>

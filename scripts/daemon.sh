@@ -6,8 +6,7 @@ MODDIR=${0%/*}; MODDIR=${MODDIR%/scripts}
 . "$MODDIR/scripts/common.sh"
 . "$MODDIR/scripts/perf.sh"
 
-daemon_pid >/dev/null && exit 0
-echo $$ > "$STATE/daemon.pid"
+claim daemon || exit 0
 rm -f "$STATE/stopped"
 to_root_cgroup $$
 
@@ -28,31 +27,56 @@ fi
 [ $USE_FIFO = 0 ] && log "FIFO unavailable, using polling mode"
 
 LC=""; TK=""; GAME_PKG=""; KERN_ON=0
+SCR=1; IV=""        # screen on/off, current check interval
+GCHK=" "; GAPI=1    # apps already checked for "is it a game", game API available
 
 # Leftover ticker/logcat from a previous daemon (if it was killed)
-p=$(cat "$STATE/ticker.pid" 2>/dev/null); pid_is "$p" daemon.sh && kill "$p" 2>/dev/null
-p=$(cat "$STATE/logcat.pid" 2>/dev/null); pid_is "$p" logcat && kill "$p" 2>/dev/null
+p=$(cat "$STATE/ticker.pid" 2>/dev/null); pid_is "$p" daemon.sh && kill -9 "$p" 2>/dev/null
+p=$(cat "$STATE/logcat.pid" 2>/dev/null); pid_is "$p" logcat && kill -9 "$p" 2>/dev/null
 
+# Check interval: TICK while the screen is on, 5x slower (20-60 s) while it is off.
+# App switches and screen on/off wake the daemon through events either way.
+set_interval() {
+  iv=$TICK
+  if [ "$SCR" = 0 ]; then
+    iv=$((TICK * 5)); [ $iv -lt 20 ] && iv=20; [ $iv -gt 60 ] && iv=60
+    [ $iv -lt "$TICK" ] && iv=$TICK
+  fi
+  [ "$iv" = "$IV" ] && return 0
+  old=$IV; IV=$iv
+  echo "$IV" > "$RUN/iv"
+  # Shorter interval: don't wait for the long sleep to finish
+  [ -n "$old" ] && [ "$IV" -lt "$old" ] && start_ticker
+  return 0
+}
+
+check_screen() {
+  if screen_off; then SCR=0; else SCR=1; fi
+  set_interval
+}
+
+# Helpers are always stopped with -9: when mksh (Android's sh) gets a TERM in a subshell, it
+# sends TERM to its whole process group, and that includes this daemon.
 start_ticker() {
   [ $USE_FIFO = 1 ] || return 0
-  [ -n "$TK" ] && kill "$TK" 2>/dev/null
+  [ -n "$TK" ] && kill -9 "$TK" 2>/dev/null
   # $$ in a subshell = daemon pid; the ticker exits when the daemon dies
-  ( while kill -0 $$ 2>/dev/null; do echo T || exit 0; sleep "$TICK"; done ) >&3 2>/dev/null &
+  ( while kill -0 $$ 2>/dev/null; do echo T || exit 0; read -r iv < "$RUN/iv"; sleep "${iv:-4}"; done ) >&3 2>/dev/null &
   TK=$!
   echo "$TK" > "$STATE/ticker.pid"
 }
 
 start_events() {
   [ $USE_FIFO = 1 ] || return 0
-  [ -n "$LC" ] && kill "$LC" 2>/dev/null
-  logcat -b events -T 1 -s wm_set_resumed_activity am_set_resumed_activity wm_task_to_front wm_focused_root_task am_focused_stack >&3 2>/dev/null &
+  [ -n "$LC" ] && kill -9 "$LC" 2>/dev/null
+  logcat -b events -T 1 -s wm_set_resumed_activity am_set_resumed_activity wm_task_to_front wm_focused_root_task am_focused_stack power_screen_state screen_toggled >&3 2>/dev/null &
   LC=$!
   echo "$LC" > "$STATE/logcat.pid"
 }
 
 cleanup() {
-  [ -n "$LC" ] && kill "$LC" 2>/dev/null
-  [ -n "$TK" ] && kill "$TK" 2>/dev/null
+  [ -n "$LC" ] && kill -9 "$LC" 2>/dev/null
+  [ -n "$TK" ] && kill -9 "$TK" 2>/dev/null
   thaw_all
   [ -n "$GAME_PKG" ] && game_off
   kernel_restore
@@ -61,29 +85,42 @@ cleanup() {
   set_desc "Stopped"
   log "Daemon stopped"
 }
-trap 'cleanup; exit 0' TERM INT
+trap 'log "Stop signal received"; cleanup; exit 0' TERM INT
 trap '' HUP PIPE
 
-DESC_LAST=""
+DESC_LAST=""; DESC_KIND=""; DESC_T=0
 set_desc() {
   [ "$1" = "$DESC_LAST" ] && return
-  DESC_LAST=$1
-  sed -i "s|^description=.*|description=[$1] Kernel-level background freezer, game profile, deep RAM \& cache cleaner. Open the app or WebUI to configure.|" "$MODDIR/module.prop" 2>/dev/null
+  # Only the number changed: at most every 10 minutes, to write less to the storage
+  k=$(echo "$1" | tr -d '0-9'); t=$(date +%s)
+  [ "$k" = "$DESC_KIND" ] && [ $((t - DESC_T)) -lt 600 ] && [ $t -ge $DESC_T ] && return
+  DESC_LAST=$1; DESC_KIND=$k; DESC_T=$t
+  # Always from the clean copy, so a damaged module.prop repairs itself
+  src=$PROP; [ -s "$src" ] || src=$MODDIR/module.prop
+  grep -q '^id=' "$src" 2>/dev/null || return
+  sed "s|^description=.*|description=[$1] Kernel-level background freezer, game profile, deep RAM \& cache cleaner. Open the app or WebUI to configure.|" "$src" | put "$MODDIR/module.prop"
 }
 
 apply_conf() {
-  OLD_TICK=$TICK; OLD_METHOD=$FREEZE_METHOD
+  OLD_METHOD=$FREEZE_METHOD
   load_conf
   [ "$OLD_METHOD" != "$FREEZE_METHOD" ] && { thaw_all; detect_method; log "Freeze method: $METHOD"; }
-  if [ "$KERNEL_TWEAK" = 1 ]; then kernel_apply; elif [ "$KERN_ON" = 1 ]; then kernel_restore; fi
-  [ "$OLD_TICK" != "$TICK" ] && start_ticker
+  if [ "$KERNEL_TWEAK" = 1 ]; then kernel_apply; elif [ "$KERN_ON" = 1 ]; then
+    # During a game: undo the game values first, or they would be restored on top later
+    [ -n "$EFF" ] && game_undo
+    kernel_restore
+  fi
+  set_interval
   if [ "$GAME_PROFILE" = off ] && [ -n "$GAME_PKG" ]; then game_off; fi
 }
 
+heal
 load_conf
 detect_method
 refresh_pkgs force
 refresh_prot
+refresh_media
+game_recover   # a killed daemon may have left the game profile on
 [ "$KERNEL_TWEAK" = 1 ] && kernel_apply
 thaw_hard
 log "Daemon started (pid $$, method $METHOD, mode $FREEZE_MODE)"
@@ -94,8 +131,27 @@ LASTRAM=0
 LASTCACHE=$(cat "$STATE/last_cache" 2>/dev/null); [ -z "$LASTCACHE" ] && LASTCACHE=$START
 n=0
 
+check_screen
 start_events
 start_ticker
+
+# Mark an app as a game the first time it is opened, if Android says it is one
+# (Android 13+ `cmd game`; on older versions the Ry Optimizer app does this).
+detect_games() {
+  [ "$AUTO_GAME" = 1 ] && [ $GAPI = 1 ] || return 0
+  while read -r p; do
+    case "$GCHK" in *" $p "*) continue ;; esac
+    GCHK="$GCHK$p "
+    grep -q "^$p " "$STATE/pkgs" || continue
+    grep -qxF "$p" "$GAMES" "$GIGN" 2>/dev/null && continue
+    r=$(cmd game list-modes "$p" 2>&1)
+    case "$r" in
+      *"current mode: unsupported"*) ;;
+      *"current mode: "*) list_add "$GAMES" "$p"; log "Detected as a game: $p" ;;
+      *nknown*|*"find service"*) GAPI=0; return 0 ;;
+    esac
+  done < "$RUN/focus"
+}
 
 # Read the next event. If the FIFO breaks, don't die: fall back to polling.
 next_event() {
@@ -103,10 +159,10 @@ next_event() {
     read -r line <&3 && return 0
     log "FIFO error, switching to polling mode"
     USE_FIFO=0
-    [ -n "$LC" ] && kill "$LC" 2>/dev/null
-    [ -n "$TK" ] && kill "$TK" 2>/dev/null
+    [ -n "$LC" ] && kill -9 "$LC" 2>/dev/null
+    [ -n "$TK" ] && kill -9 "$TK" 2>/dev/null
   fi
-  sleep "$TICK"
+  sleep "$IV"
   line=T
 }
 
@@ -131,8 +187,17 @@ while :; do
   if [ -f "$STATE/reload" ]; then
     rm -f "$STATE/reload"
     apply_conf
+    refresh_pkgs force
     refresh_prot
   fi
+
+  # Screen on/off: at once on a screen event, otherwise every few checks
+  case "$line" in
+    T) { [ $SCR = 0 ] || [ $((n % 4)) -eq 0 ]; } && check_screen ;;
+    *screen*) check_screen ;;
+    R) ;;
+    *) [ $SCR = 0 ] && check_screen ;;
+  esac
 
   now=$(date +%s)
 
@@ -140,8 +205,9 @@ while :; do
   if [ "$line" = T ]; then
     [ $((n % 8)) -eq 0 ] && refresh_pkgs
     [ $((n % 10)) -eq 0 ] && refresh_prot
+    # Also together with refresh_prot: a ringing alarm is no longer "set", but it is audible
     [ "$PROTECT_MEDIA" = 1 ] && [ $((n % 2)) -eq 0 ] && refresh_media
-    [ "$PROTECT_MEDIA" != 1 ] && [ -s "$STATE/media" ] && : > "$STATE/media"
+    [ "$PROTECT_MEDIA" != 1 ] && [ -s "$RUN/media" ] && : > "$RUN/media"
     [ $((n % 50)) -eq 0 ] && rotate_log
   fi
 
@@ -159,14 +225,15 @@ while :; do
   [ -f "$STATE/now" ] && { rm -f "$STATE/now"; forcenow=1; }
 
   scan_screen
-  ps -A -o PID,NAME > "$STATE/ps" 2>/dev/null
+  detect_games
+  ps -A -o PID,NAME > "$RUN/ps" 2>/dev/null
 
   $AWK -v now="$now" -v grace="$GRACE" -v start="$START" -v active="$active" \
-       -v home="$(cat "$STATE/launcher" 2>/dev/null)" -v mode="$FREEZE_MODE" -v pulse="$pulse" -v forcenow="$forcenow" -v seenout="$STATE/seen.new" \
+       -v home="$(cat "$RUN/launcher" 2>/dev/null)" -v mode="$FREEZE_MODE" -v pulse="$pulse" -v forcenow="$forcenow" -v seenout="$RUN/seen.new" \
        -f "$MODDIR/scripts/tick.awk" \
-       "$STATE/pkgs" "$WL" "$STATE/prot" "$STATE/vis" "$GAMES" "$STATE/ps" "$FROZEN" "$STATE/seen" "$STATE/media" "$STATE/focus" \
-       > "$STATE/act" 2>/dev/null
-  mv -f "$STATE/seen.new" "$STATE/seen" 2>/dev/null
+       "$STATE/pkgs" "$WL" "$RUN/prot" "$RUN/vis" "$GAMES" "$RUN/ps" "$FROZEN" "$RUN/seen" "$RUN/media" "$RUN/focus" \
+       > "$RUN/act" 2>/dev/null
+  mv -f "$RUN/seen.new" "$RUN/seen" 2>/dev/null
 
   nf=0; nt=0; g=-
   while read -r a p id u; do
@@ -176,7 +243,7 @@ while :; do
       D) drop_pid "$p" "$id" ;;
       F) freeze_pid "$p" "$id" "$u" && nf=$((nf + 1)) ;;
     esac
-  done < "$STATE/act"
+  done < "$RUN/act"
   [ $nf -gt 0 ] && log "Froze $nf processes"
   [ $nt -gt 0 ] && log "Thawed $nt apps"
 
@@ -210,7 +277,7 @@ while :; do
   fi
 
   # --- module description in the root manager ---
-  if [ "$line" = T ] && [ $((n % 5)) -eq 0 ]; then
+  if [ "$line" = T ] && [ $((n % 15)) -eq 0 ]; then
     if [ "$ENABLED" != 1 ] || [ "$FREEZE_MODE" = off ]; then set_desc "Paused"
     else
       cnt=$($AWK '{print $1}' "$FROZEN" | sort -u | wc -l)

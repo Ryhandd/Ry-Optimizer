@@ -1,0 +1,2 @@
+#!/bin/sh
+case "$*" in *PID*) cat "$F/procs" ;; *) sed 's/^[0-9]* //' "$F/procs" ;; esac

@@ -1,7 +1,7 @@
 id=ry_optimizer
 name=Ry Optimizer
-version=v1.1.1
-versionCode=111
+version=v1.2.0
+versionCode=120
 author=Ryhandd
 description=Kernel-level background freezer, game profile, deep RAM & cache cleaner. Comes with an app and a WebUI.
 updateJson=https://raw.githubusercontent.com/Ryhandd/Ry-Optimizer/main/update.json

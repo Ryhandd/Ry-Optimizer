@@ -1,0 +1,3 @@
+#!/bin/sh
+case "$*" in *-c*) exit 0 ;; esac
+exec tail -n 0 -f "$F/events" 2>/dev/null

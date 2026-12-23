@@ -13,6 +13,7 @@
     try { t = localStorage.getItem('ry_theme') || 'auto'; } catch (e) {}
     var l = t === 'light' || (t === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches);
     document.documentElement.setAttribute('data-theme', l ? 'light' : 'dark');
+    try { if (localStorage.getItem('ry_lang') === 'id') document.documentElement.lang = 'id'; } catch (e) {}
   })();
 </script>
 <link rel="stylesheet" href="style.css">
@@ -155,7 +156,7 @@
       </button>
       <button class="action" id="actCache" data-tone="volt">
         <span class="action-ic"><svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg></span>
-        <span class="action-text"><strong>Clear cache</strong><small>All app &amp; system caches</small></span>
+        <span class="action-text"><strong>Clear cache</strong><small>Skips protected apps</small></span>
       </button>
       <button class="action" id="actFreeze" data-tone="ice">
         <span class="action-ic"><svg class="ic" aria-hidden="true"><use href="#i-snow"/></svg></span>
@@ -188,10 +189,16 @@
         <button class="chip" aria-pressed="false" data-f="frz">Frozen <span id="cFrz">0</span></button>
         <button class="chip" aria-pressed="false" data-f="wl">Protected <span id="cWl">0</span></button>
         <button class="chip" aria-pressed="false" data-f="game">Game <span id="cGame">0</span></button>
+        <button class="chip" aria-pressed="false" data-f="sys">System</button>
       </div>
     </div>
 
-    <aside class="note card">
+    <aside class="note card" id="sysNote" hidden>
+      <svg class="ic" aria-hidden="true"><use href="#i-info"/></svg>
+      <p>System apps are never frozen unless you pick them here. Apps your phone depends on are not listed.</p>
+    </aside>
+
+    <aside class="note card" id="appNote">
       <svg class="ic" aria-hidden="true"><use href="#i-info"/></svg>
       <p>Tap <svg class="ic inline" aria-hidden="true"><use href="#i-shield"/></svg> to keep an app running in the background (chat, music, alarms, VPN). Tap <svg class="ic inline" aria-hidden="true"><use href="#i-game"/></svg> to mark it as a game.</p>
     </aside>
@@ -301,6 +308,19 @@
           <button role="radio" data-v="max">Max</button>
         </div>
       </div>
+      <div class="row col">
+        <div class="row-text"><strong id="lb-heat">Heat protection</strong><small>Max drops to Balanced when the battery reaches this temperature, and returns after it cools down.</small></div>
+        <div class="seg" role="radiogroup" aria-labelledby="lb-heat" data-key="THERMAL_LIMIT">
+          <button role="radio" data-v="0">Off</button>
+          <button role="radio" data-v="40">40°C</button>
+          <button role="radio" data-v="43">43°C</button>
+          <button role="radio" data-v="46">46°C</button>
+        </div>
+      </div>
+      <label class="row">
+        <span class="row-text"><strong>Detect games automatically</strong><small>New games are marked as a game by themselves. Games you unmark stay unmarked.</small></span>
+        <span class="switch"><input type="checkbox" data-key="AUTO_GAME"><span class="track"><span class="thumb"></span></span></span>
+      </label>
       <label class="row">
         <span class="row-text"><strong>Boost RAM when a game starts</strong><small>Automatically frees RAM every time a game launches.</small></span>
         <span class="switch"><input type="checkbox" data-key="GAME_BOOST_RAM"><span class="track"><span class="thumb"></span></span></span>
@@ -346,10 +366,30 @@
           <button role="radio" data-v="dark">Dark</button>
         </div>
       </div>
+      <div class="row col">
+        <div class="row-text"><strong id="lb-lang">Language</strong></div>
+        <div class="seg" id="langSeg" role="radiogroup" aria-labelledby="lb-lang">
+          <button role="radio" data-v="en">English</button>
+          <button role="radio" data-v="id">Indonesia</button>
+        </div>
+      </div>
+      <div class="row col" id="tileRow">
+        <div class="row-text"><strong id="lb-tile">Quick Settings tiles</strong><small>Control Ry Optimizer from the notification panel.</small></div>
+        <div class="seg" role="group" aria-labelledby="lb-tile">
+          <button id="tileFocus">+ Focus Mode</button>
+          <button id="tileBoost">+ Boost RAM</button>
+        </div>
+      </div>
       <label class="row">
         <span class="row-text"><strong>Stay in this WebUI</strong><small>Turn off to make the root manager's WebUI button open the Ry Optimizer app instead.</small></span>
         <span class="switch"><input type="checkbox" id="stayWebui"><span class="track"><span class="thumb"></span></span></span>
       </label>
+    </div>
+
+    <h3 class="section-title"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg>Backup</h3>
+    <div class="card group btns">
+      <button class="btn" id="btnBackup"><svg class="ic" aria-hidden="true"><use href="#i-log"/></svg>Back up settings and app lists</button>
+      <button class="btn" id="btnRestore"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>Restore the backup</button>
     </div>
 
     <h3 class="section-title"><svg class="ic" aria-hidden="true"><use href="#i-power"/></svg>Daemon</h3>
@@ -387,6 +427,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

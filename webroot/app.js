@@ -62,6 +62,13 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hue = (s) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+// Translation: first the English text, then values for {0}, {1}... Dictionary in i18n.js; English is the fallback.
+const LANG = document.documentElement.lang;
+const t = (s, ...v) => {
+  const x = (LANG === 'id' && window.RY_ID && window.RY_ID[s]) || s;
+  return v.length ? x.replace(/\{(\d)\}/g, (_, i) => v[i]) : x;
+};
+const apps_ = (n) => t(n === 1 ? '{0} app' : '{0} apps', n);
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 
 const KNOWN = {
@@ -76,6 +83,7 @@ const KNOWN = {
   'com.activision.callofduty.shooter': 'Call of Duty', 'com.termux': 'Termux', 'com.shopee.id': 'Shopee',
   'com.tokopedia.tkpd': 'Tokopedia', 'com.gojek.app': 'Gojek', 'com.grabtaxi.passenger': 'Grab',
   'id.dana': 'DANA', 'com.google.android.youtube': 'YouTube', 'com.netflix.mediaclient': 'Netflix',
+  'com.android.chrome': 'Chrome', 'com.google.android.apps.maps': 'Maps', 'com.google.android.apps.photos': 'Photos',
   'com.supercell.clashofclans': 'Clash of Clans', 'com.levelinfinite.sgameGlobal': 'Honor of Kings',
   'com.riotgames.league.wildrift': 'Wild Rift', 'org.thunderdog.challegram': 'Telegram X',
   'com.microsoft.teams': 'Teams', 'us.zoom.videomeetings': 'Zoom', 'com.truecaller': 'Truecaller',
@@ -118,11 +126,11 @@ function avatar(p, cls = '') {
 /* ---------------- Toast & sheet ---------------- */
 let toastT;
 function toast(msg) {
-  const t = $('#toast');
-  t.textContent = msg;
-  t.classList.add('show');
+  const el = $('#toast');
+  el.textContent = msg;
+  el.classList.add('show');
   clearTimeout(toastT);
-  toastT = setTimeout(() => t.classList.remove('show'), 2600);
+  toastT = setTimeout(() => el.classList.remove('show'), 2600);
 }
 
 let lastFocus = null;
@@ -190,9 +198,9 @@ function setRing(name, pct, level) {
   r.querySelector('.ring-fill').style.strokeDashoffset = 113.1 * (1 - clamp(pct, 0, 100) / 100);
   r.dataset.level = level;
 }
-const MODE_TXT = { always: 'Always', game: 'In game', off: 'Off' };
+const MODE_TXT = { always: t('Always'), game: t('In game'), off: t('Off') };
 const METHOD_TXT = { am: 'ActivityManager', cgroup: 'cgroup v2', signal: 'SIGSTOP' };
-const PROFILE_TXT = { off: 'No profile', balanced: 'Balanced', max: 'Max' };
+const PROFILE_TXT = { off: t('No profile'), balanced: t('Balanced'), max: t('Max') };
 
 async function poll() {
   if (S.polling || document.hidden) return;
@@ -218,9 +226,9 @@ function renderLive() {
   S.prevCpu = { total, idle };
   const m = d.mem || {};
   const ram = m.MemTotal ? Math.round((1 - m.MemAvailable / m.MemTotal) * 100) : 0;
-  const t = Math.round(tempC(d.temp));
+  const temp = Math.round(tempC(d.temp));
   if (hadPrev) push('cpu', S.cpu);
-  push('ram', ram); push('temp', t);
+  push('ram', ram); push('temp', temp);
 
   const running = d.daemon === 1, enabled = d.enabled === 1 && d.mode !== 'off';
   $('#btnStart').hidden = running;
@@ -228,15 +236,15 @@ function renderLive() {
   if (!running && !d.stopped && !S.autoStarted) { S.autoStarted = true; startDaemon(true); }
   const pill = $('#daemonPill');
   pill.className = 'daemon-pill ' + (!running ? 'off' : enabled ? 'on' : 'paused');
-  $('#daemonText').textContent = !running ? 'Daemon off' : enabled ? 'Active' : 'Paused';
+  $('#daemonText').textContent = !running ? t('Daemon off') : enabled ? t('Active') : t('Paused');
 
   const game = d.game || '';
   document.body.classList.toggle('is-game', !!game && running);
   $('#hero').classList.toggle('is-off', !enabled || !running);
   const sw = $('#masterSwitch');
   if (document.activeElement !== sw) sw.checked = d.enabled === 1;
-  $('#heroTitle').textContent = !running ? 'Daemon is not running'
-    : !enabled ? 'Focus Mode paused' : game ? 'Full power to your game' : 'Only the app in use is running';
+  $('#heroTitle').textContent = !running ? t('Daemon is not running')
+    : !enabled ? t('Focus Mode paused') : game ? t('Full power to your game') : t('Only the app in use is running');
 
   const fz = d.frozen || [];
   animateNum($('#frozenCount'), fz.length);
@@ -244,22 +252,22 @@ function renderLive() {
   $('#coreFill').style.strokeDashoffset = 326.7 * (1 - clamp(fz.length / runCount, 0, 1));
 
   const fg = (d.visible || [])[0];
-  $('#fgApp').innerHTML = fg ? `${avatar(fg)}<span>${esc(nameOf(fg))}</span>` : '<span class="muted">System / Launcher</span>';
+  $('#fgApp').innerHTML = fg ? `${avatar(fg)}<span>${esc(nameOf(fg))}</span>` : `<span class="muted">${t('System / Launcher')}</span>`;
   if (d.visible && d.visible.length > 1) $('#fgApp').insertAdjacentHTML('beforeend', `<span class="muted">+${d.visible.length - 1}</span>`);
   $('#modeText').textContent = MODE_TXT[d.mode] || '—';
   $('#methodText').textContent = METHOD_TXT[d.method] || '—';
-  $('#subtitle').textContent = game ? `Game: ${nameOf(game)}` : `${fz.length} ${fz.length === 1 ? 'app' : 'apps'} frozen`;
+  $('#subtitle').textContent = game ? t('Game: {0}', nameOf(game)) : t('{0} frozen', apps_(fz.length));
 
   const gb = $('#gameBanner');
   gb.hidden = !(game && running);
-  if (game) { $('#gameName').textContent = nameOf(game); $('#gameProfile').textContent = PROFILE_TXT[S.conf.GAME_PROFILE] || 'Seimbang'; }
+  if (game) { $('#gameName').textContent = nameOf(game); $('#gameProfile').textContent = d.hot ? t('Cooling down') : PROFILE_TXT[d.prof || S.conf.GAME_PROFILE] || t('Balanced'); }
 
   $('#cpuVal').innerHTML = `${S.cpu}<small>%</small>`;
   setRing('cpu', S.cpu, S.cpu > 85 ? 'hot' : S.cpu > 65 ? 'warn' : '');
   $('#ramVal').innerHTML = `${ram}<small>%</small>`;
   setRing('ram', ram, ram > 88 ? 'hot' : ram > 72 ? 'warn' : '');
-  $('#tempVal').innerHTML = `${t || '–'}<small>°C</small>`;
-  setRing('temp', clamp((t - 20) / 70 * 100, 0, 100), t > 70 ? 'hot' : t > 55 ? 'warn' : '');
+  $('#tempVal').innerHTML = `${temp || '–'}<small>°C</small>`;
+  setRing('temp', clamp((temp - 20) / 70 * 100, 0, 100), temp > 70 ? 'hot' : temp > 55 ? 'warn' : '');
 
   const b = d.bat || {};
   const charging = /charg/i.test(b.status) && !/dis|not/i.test(b.status);
@@ -269,7 +277,7 @@ function renderLive() {
   $('#batPct').textContent = `${b.cap}%`;
   let ma = Math.abs(Number(b.cur) || 0); if (ma > 20000) ma /= 1000;
   const bt = tempC(b.temp);
-  $('#batMeta').textContent = `${charging ? 'Charging' : 'Battery'} · ${Math.round(ma)} mA · ${bt.toFixed(1)}°C`;
+  $('#batMeta').textContent = `${charging ? t('Charging') : t('Battery')} · ${Math.round(ma)} mA · ${bt.toFixed(1)}°C`;
 
   $('#totRam').textContent = fmtKB(d.totals && d.totals.ram);
   $('#totCache').textContent = fmtKB(d.totals && d.totals.cache);
@@ -280,8 +288,8 @@ function animateNum(el, to) {
   if (from === to) return;
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = to; return; }
   const t0 = performance.now(), dur = 450;
-  const step = (t) => {
-    const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+  const step = (now) => {
+    const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
     el.textContent = Math.round(from + (to - from) * e);
     if (k < 1) requestAnimationFrame(step);
   };
@@ -350,16 +358,16 @@ function renderMonitor() {
 
   const m = d.mem || {};
   $('#memKv').innerHTML = [
-    ['Total', fmtKB(m.MemTotal)], ['Available', fmtKB(m.MemAvailable)], ['Cached', fmtKB((m.Cached || 0) + (m.Buffers || 0))],
-    ['Swap / ZRAM', m.SwapTotal ? `${fmtKB(m.SwapTotal - m.SwapFree)} / ${fmtKB(m.SwapTotal)}` : 'none'],
-    ['Load average', d.load], ['Uptime', uptime(d.uptime)],
+    [t('Total'), fmtKB(m.MemTotal)], [t('Available'), fmtKB(m.MemAvailable)], [t('Cached'), fmtKB((m.Cached || 0) + (m.Buffers || 0))],
+    ['Swap / ZRAM', m.SwapTotal ? `${fmtKB(m.SwapTotal - m.SwapFree)} / ${fmtKB(m.SwapTotal)}` : t('none')],
+    [t('Load average'), d.load], [t('Uptime'), uptime(d.uptime)],
   ].map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
 
   const fz = d.frozen || [];
-  $('#frzPids').textContent = `${d.frozenPids || 0} processes`;
+  $('#frzPids').textContent = t('{0} processes', d.frozenPids || 0);
   $('#frzList').innerHTML = fz.length
     ? fz.map((p) => `<li>${avatar(p)}<span>${esc(nameOf(p))}</span></li>`).join('')
-    : '<li class="none">No apps are frozen yet.</li>';
+    : `<li class="none">${t('No apps are frozen yet.')}</li>`;
 }
 function uptime(s) {
   s = Number(s) || 0;
@@ -370,9 +378,9 @@ function renderInfo() {
   const i = S.info; if (!i) return;
   $('#verText').textContent = i.version || '';
   $('#devKv').innerHTML = [
-    ['Device', `${i.brand} ${i.model}`], ['Android', `${i.android} (API ${i.sdk})`], ['SoC', i.soc || '—'],
-    ['Kernel', i.kernel], ['Root', i.root], ['Module', i.version],
-    ['Freezer AM', i.support.am ? 'supported' : 'no'], ['cgroup v2 freezer', i.support.cgroup ? 'supported' : 'no'],
+    [t('Device'), `${i.brand} ${i.model}`], ['Android', `${i.android} (API ${i.sdk})`], ['SoC', i.soc || '—'],
+    [t('Kernel'), i.kernel], ['Root', i.root], [t('Module'), i.version],
+    ['Freezer AM', i.support.am ? t('supported') : t('no')], ['cgroup v2 freezer', i.support.cgroup ? t('supported') : t('no')],
   ].map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
   const am = $('.seg[data-key="FREEZE_METHOD"] [data-v="am"]'), cg = $('.seg[data-key="FREEZE_METHOD"] [data-v="cgroup"]');
   am.disabled = !i.support.am; cg.disabled = !i.support.cgroup;
@@ -381,22 +389,65 @@ function renderInfo() {
 /* ---------------- Apps ---------------- */
 async function loadApps(silent) {
   const list = await api('apps');
-  if (!Array.isArray(list)) { if (!silent) toast('Could not load the app list'); return; }
+  if (!Array.isArray(list)) { if (!silent) toast(t('Could not load the app list')); return; }
   S.appsAt = Date.now();
   resolveLabels(list.map((a) => a.p));
   S.apps = list.sort((a, b) => nameOf(a.p).localeCompare(nameOf(b.p), 'en', { sensitivity: 'base' }));
   if (S.page === 'apps') renderApps();
 }
 
+/* System apps: opt-in, loaded only when the filter is opened */
+async function loadSys() {
+  const list = await api('sysapps');
+  if (!Array.isArray(list)) { toast(t('Could not load the app list')); return; }
+  resolveLabels(list.map((a) => a.p));
+  S.sys = list.sort((a, b) => nameOf(a.p).localeCompare(nameOf(b.p), LANG, { sensitivity: 'base' }));
+  if (S.page === 'apps' && S.filter === 'sys') renderApps();
+}
+function renderSys(q) {
+  const rows = (S.sys || []).filter((a) => !q || a.p.toLowerCase().includes(q) || nameOf(a.p).toLowerCase().includes(q));
+  $('#appEmpty').hidden = rows.length > 0 || !S.sys;
+  $('#appList').innerHTML = rows.map((a) => {
+    const n = nameOf(a.p);
+    const tags = [
+      a.f ? `<span class="tag frz">${t('Frozen')}</span>` : a.r ? `<span class="tag run">${t('Running')}</span>` : '',
+      a.s ? `<span class="tag sys">${t('System protected')}</span>` : '',
+    ].join('');
+    return `<li class="app" data-p="${esc(a.p)}">
+      ${avatar(a.p)}
+      <div class="app-main"><span class="app-name">${esc(n)}</span><span class="app-pkg">${esc(a.p)}</span>${tags ? `<div class="app-tags">${tags}</div>` : ''}</div>
+      <div class="app-btns">
+        <button class="tbtn wl" data-act="sys" aria-pressed="${!!a.z}" aria-label="${esc(t('Freeze {0} in the background', n))}"><svg class="ic" aria-hidden="true"><use href="#i-snow"/></svg></button>
+      </div></li>`;
+  }).join('');
+}
+async function toggleSys(p, sure) {
+  const a = (S.sys || []).find((x) => x.p === p); if (!a) return;
+  const n = nameOf(p), on = !a.z;
+  if (on && !sure && !S.sysWarned) {
+    openSheet(t('Freeze a system app?'), `<p style="margin:0">${t('While frozen, {0} can not sync, notify or do anything in the background until you open it. Only pick apps you know. You can turn this off here at any time.', `<b>${esc(n)}</b>`)}</p>`,
+      [{ label: t('Cancel'), kind: 'secondary' }, { label: t('Freeze'), onClick: () => { S.sysWarned = true; closeSheet(); toggleSys(p, true); } }]);
+    return;
+  }
+  const r = await api(on ? 'sys-add' : 'sys-del', p);
+  if (!r || !r.ok) { toast(t((r && r.error) || 'Could not save')); return; }
+  a.z = on ? 1 : 0; if (!on) a.f = 0;
+  renderApps();
+  toast(on ? t('{0} can be frozen now', n) : t('{0} will never be frozen', n));
+}
+
 function renderApps() {
   const q = S.query.trim().toLowerCase();
   const f = S.filter;
   const all = S.apps;
+  $('#sysNote').hidden = f !== 'sys';
+  $('#appNote').hidden = f === 'sys';
   $('#cAll').textContent = all.length;
   $('#cRun').textContent = all.filter((a) => a.r).length;
   $('#cFrz').textContent = all.filter((a) => a.f).length;
   $('#cWl').textContent = all.filter((a) => a.w).length;
   $('#cGame').textContent = all.filter((a) => a.g).length;
+  if (f === 'sys') { $('#suggestBtn').hidden = true; renderSys(q); return; }
   const rows = all.filter((a) => {
     if (f === 'run' && !a.r) return false;
     if (f === 'frz' && !a.f) return false;
@@ -408,22 +459,22 @@ function renderApps() {
   $('#appList').innerHTML = rows.map((a) => {
     const n = nameOf(a.p);
     const tags = [
-      a.f ? '<span class="tag frz">Frozen</span>' : a.r ? '<span class="tag run">Running</span>' : '',
-      a.s ? '<span class="tag sys">System protected</span>' : '',
+      a.f ? `<span class="tag frz">${t('Frozen')}</span>` : a.r ? `<span class="tag run">${t('Running')}</span>` : '',
+      a.s ? `<span class="tag sys">${t('System protected')}</span>` : '',
     ].join('');
     return `<li class="app" data-p="${esc(a.p)}">
       ${avatar(a.p)}
       <div class="app-main"><span class="app-name">${esc(n)}</span><span class="app-pkg">${esc(a.p)}</span>${tags ? `<div class="app-tags">${tags}</div>` : ''}</div>
       <div class="app-btns">
-        <button class="tbtn wl" data-act="wl" aria-pressed="${!!a.w}" aria-label="Never freeze ${esc(n)}"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg></button>
-        <button class="tbtn gm" data-act="game" aria-pressed="${!!a.g}" aria-label="Mark ${esc(n)} as a game"><svg class="ic" aria-hidden="true"><use href="#i-game"/></svg></button>
+        <button class="tbtn wl" data-act="wl" aria-pressed="${!!a.w}" aria-label="${esc(t('Never freeze {0}', n))}"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg></button>
+        <button class="tbtn gm" data-act="game" aria-pressed="${!!a.g}" aria-label="${esc(t('Mark {0} as a game', n))}"><svg class="ic" aria-hidden="true"><use href="#i-game"/></svg></button>
       </div></li>`;
   }).join('');
 
   const sug = SUGGEST.filter((p) => all.some((a) => a.p === p && !a.w));
   const sb = $('#suggestBtn');
   sb.hidden = sug.length === 0 || f !== 'all' || !!q;
-  if (sug.length) $('#suggestText').textContent = `${sug.length} installed: ${sug.slice(0, 3).map(nameOf).join(', ')}${sug.length > 3 ? ', …' : ''}`;
+  if (sug.length) $('#suggestText').textContent = t('{0} installed: {1}', sug.length, sug.slice(0, 3).map(nameOf).join(', ') + (sug.length > 3 ? ', …' : ''));
 }
 
 async function toggleApp(p, act, btn) {
@@ -435,24 +486,24 @@ async function toggleApp(p, act, btn) {
   const r = await api(`${act}-${on ? 'add' : 'del'}`, p);
   if (!r || !r.ok) {
     a[key] = on ? 0 : 1; btn.setAttribute('aria-pressed', !on);
-    toast('Could not save'); return;
+    toast(t('Could not save')); return;
   }
   const n = nameOf(p);
-  toast(act === 'wl' ? (on ? `${n} will never be frozen` : `${n} can be frozen again`) : (on ? `${n} marked as a game` : `${n} is no longer a game`));
+  toast(act === 'wl' ? (on ? t('{0} will never be frozen', n) : t('{0} can be frozen again', n)) : (on ? t('{0} marked as a game', n) : t('{0} is no longer a game', n)));
   if (S.filter !== 'all') renderApps(); else { $('#cWl').textContent = S.apps.filter((x) => x.w).length; $('#cGame').textContent = S.apps.filter((x) => x.g).length; }
 }
 
 function suggestSheet() {
   const sug = SUGGEST.filter((p) => S.apps.some((a) => a.p === p && !a.w));
-  openSheet('Protect these apps?',
-    `<p style="margin:0 0 12px">These apps keep running in the background, so their notifications always arrive on time.</p>
+  openSheet(t('Protect these apps?'),
+    `<p style="margin:0 0 12px">${t('These apps keep running in the background, so their notifications always arrive on time.')}</p>
      <ul class="pick-list">${sug.map((p) => `<li>${avatar(p)}${esc(nameOf(p))}</li>`).join('')}</ul>`,
-    [{ label: 'Cancel', kind: 'secondary' }, {
-      label: `Protect ${sug.length} apps`, onClick: async () => {
+    [{ label: t('Cancel'), kind: 'secondary' }, {
+      label: t('Protect {0} apps', sug.length), onClick: async () => {
         const r = await api('wl-add', ...sug);
         closeSheet();
-        if (r && r.ok) { S.apps.forEach((a) => { if (sug.includes(a.p)) a.w = 1; }); renderApps(); toast(`${sug.length} apps protected`); }
-        else toast('Could not save');
+        if (r && r.ok) { S.apps.forEach((a) => { if (sug.includes(a.p)) a.w = 1; }); renderApps(); toast(t('{0} apps protected', sug.length)); }
+        else toast(t('Could not save'));
       },
     }]);
 }
@@ -469,20 +520,20 @@ async function loadConf() {
   });
   $$('input[type="checkbox"][data-key]').forEach((i) => { i.checked = c[i.dataset.key] === '1'; });
   $$('input[type="range"][data-key]').forEach((i) => { if (c[i.dataset.key] != null) i.value = c[i.dataset.key]; rangeUI(i); });
-  if (S.live) $('#methodHelp').textContent = `Active: ${METHOD_TXT[S.live.method] || '—'}. Auto picks the safest method for your device.`;
+  if (S.live) $('#methodHelp').textContent = t('Active: {0}. Auto picks the safest method for your device.', METHOD_TXT[S.live.method] || '—');
 }
 function rangeUI(i) {
   const p = (i.value - i.min) / (i.max - i.min) * 100;
   i.style.setProperty('--p', `${p}%`);
   const unit = i.dataset.unit || '';
-  i.nextElementSibling.textContent = unit === '%' ? `${i.value}%` : `${i.value} ${unit}`;
+  i.nextElementSibling.textContent = unit === '%' ? `${i.value}%` : `${i.value} ${t(unit)}`;
 }
 async function setConf(k, v, msg) {
   // Never save anything before the real settings are loaded (keeps UI defaults from being saved)
-  if (!S.confOk) { await loadConf(); if (!S.confOk) { toast('Settings not loaded yet, try again'); return false; } }
+  if (!S.confOk) { await loadConf(); if (!S.confOk) { toast(t('Settings not loaded yet, try again')); return false; } }
   const r = await api('set', k, String(v));
   if (r && r.ok) { S.conf[k] = String(v); if (msg) toast(msg); return true; }
-  toast('Could not save the setting'); return false;
+  toast(t('Could not save the setting')); return false;
 }
 
 /* ---------------- Theme ---------------- */
@@ -495,11 +546,72 @@ function applyTheme(t) {
   if (S.page === 'mon') drawCharts();
 }
 function themePref() { try { return localStorage.getItem('ry_theme') || 'auto'; } catch { return 'auto'; } }
-function setTheme(t) {
-  try { localStorage.setItem('ry_theme', t); } catch { /* storage disabled */ }
-  applyTheme(t);
-  $$('#themeSeg button').forEach((b) => b.setAttribute('aria-checked', b.dataset.v === t));
-  toast(t === 'auto' ? 'Theme follows the system' : t === 'light' ? 'Light theme' : 'Dark theme');
+function setTheme(v) {
+  try { localStorage.setItem('ry_theme', v); } catch { /* storage disabled */ }
+  applyTheme(v);
+  $$('#themeSeg button').forEach((b) => b.setAttribute('aria-checked', b.dataset.v === v));
+  toast(v === 'auto' ? t('Theme follows the system') : v === 'light' ? t('Light theme') : t('Dark theme'));
+}
+
+/* ---------------- Language ---------------- */
+// The page is English; for Indonesian every static text and label is swapped once at start.
+function translatePage() {
+  if (LANG !== 'id') return;
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const norm = (s) => s.replace(/\s+/g, ' ').trim();
+  while (walk.nextNode()) {
+    const n = walk.currentNode, key = norm(n.nodeValue);
+    if (!key || n.parentNode.nodeName === 'SCRIPT') continue;
+    const x = window.RY_ID && window.RY_ID[key];
+    if (x) n.nodeValue = n.nodeValue.replace(/^(\s*)[\s\S]*?(\s*)$/, (_, a, b) => a + x + b);
+  }
+  $$('[aria-label], [placeholder]').forEach((el) => ['aria-label', 'placeholder'].forEach((k) => {
+    const v = el.getAttribute(k); if (v) el.setAttribute(k, t(v));
+  }));
+}
+function setLang(v) {
+  if (v === LANG) return;
+  try { localStorage.setItem('ry_lang', v); } catch { return; }
+  location.reload();
+}
+
+/* ---------------- Backup ---------------- */
+async function doBackup() {
+  const r = await api('backup');
+  toast(r && r.ok ? t('Backup saved: {0}', r.file) : t((r && r.error) || 'Could not write the backup file'));
+}
+function askRestore() {
+  openSheet(t('Restore the backup?'), `<p style="margin:0">${t('Your current settings, protected apps and games are replaced by the ones in {0}.', '<b>Download/RyOptimizer-backup.txt</b>')}</p>`,
+    [{ label: t('Cancel'), kind: 'secondary' }, { label: t('Restore'), onClick: async () => {
+      closeSheet();
+      const r = await api('restore');
+      if (!r || !r.ok) { toast(t((r && r.error) || 'Could not restore the backup')); return; }
+      toast(r.skipped ? t('Restored {0} items, {1} invalid ones skipped', r.items, r.skipped) : t('Restored {0} items', r.items));
+      S.sys = null;
+      await Promise.all([loadConf(), loadApps(true)]);
+    } }]);
+}
+
+/* ---------------- Games & tiles (app only) ---------------- */
+// Android knows which apps are games. Send them to the module once per start; it skips
+// the ones the user unmarked. In chunks, so a big library still fits in one command.
+async function detectGames() {
+  if (!IS_APP || typeof window.ryApp.games !== 'function' || S.conf.AUTO_GAME === '0') return;
+  let list = [];
+  try { list = JSON.parse(window.ryApp.games()); } catch { return; }
+  const known = new Set(S.apps.filter((a) => a.g).map((a) => a.p));
+  list = list.filter((p) => SAFE.test(p) && !known.has(p));
+  let added = 0;
+  for (let i = 0; i < list.length; i += 40) {
+    const r = await api('game-auto', ...list.slice(i, i + 40));
+    added += (r && r.added) || 0;
+  }
+  if (added) { toast(t(added === 1 ? '{0} new game detected' : '{0} new games detected', added)); loadApps(true); }
+}
+function addTile(name) {
+  let ok = false;
+  try { ok = window.ryApp.addTile(name); } catch { /* older app */ }
+  if (!ok) toast(t('Edit your Quick Settings panel and drag the tile in'));
 }
 
 /* ---------------- App: root service status ---------------- */
@@ -525,11 +637,11 @@ async function startDaemon(silent) {
   const b = $('#btnStart');
   if (b.classList.contains('is-busy')) return;
   b.classList.add('is-busy');
-  $('#daemonText').textContent = 'Starting…';
+  $('#daemonText').textContent = t('Starting…');
   const r = await api('start');
   b.classList.remove('is-busy');
-  if (r && r.ok) { if (!silent) toast('Daemon is running'); }
-  else toast((r && r.error) || 'Could not start the daemon. Open Settings › View log');
+  if (r && r.ok) { if (!silent) toast(t('Daemon is running')); }
+  else toast(t((r && r.error) || 'Could not start the daemon. Open Settings › View log'));
   S.polling = false; poll();
 }
 
@@ -540,15 +652,15 @@ async function runClean(btn, type) {
   const r = await api(type);
   await new Promise((res) => setTimeout(res, Math.max(0, 700 - (Date.now() - t0))));
   btn.classList.remove('is-busy'); btn.removeAttribute('aria-busy');
-  if (!r || !r.ok) { toast((r && r.error) || 'Cleaning failed'); return; }
+  if (!r || !r.ok) { toast(t((r && r.error) || 'Cleaning failed')); return; }
   if (type === 'ram') {
     const x = r.ram;
-    openSheet('RAM cleared', resultHTML(x.freed, 'freed', [
-      [fmtKB(x.after), 'RAM available'], [x.killed, 'background apps stopped']]), [{ label: 'OK' }]);
+    openSheet(t('RAM cleared'), resultHTML(x.freed, t('freed'), [
+      [fmtKB(x.after), t('RAM available')], [x.killed, t('background apps stopped')]]), [{ label: 'OK' }]);
   } else {
     const x = r.cache;
-    openSheet('Cache cleared', resultHTML(x.freed, 'of storage freed', [
-      [fmtKB(x.after), 'free storage'], ['Deep', 'dalvik-cache untouched']]), [{ label: 'OK' }]);
+    openSheet(t('Cache cleared'), resultHTML(x.freed, t('of storage freed'), [
+      [fmtKB(x.after), t('free storage')], [t('Safe'), t('protected apps untouched')]]), [{ label: 'OK' }]);
   }
   poll();
 }
@@ -560,10 +672,10 @@ function resultHTML(kb, sub, grid) {
 }
 
 async function showLog() {
-  const t = await ctl('log', '200');
-  openSheet('Daemon log', `<pre class="log-box">${esc(t || 'Log is empty.')}</pre>`, [
-    { label: 'Clear log', kind: 'secondary', onClick: async () => { await ctl('clearlog'); closeSheet(); toast('Log cleared'); } },
-    { label: 'Close' },
+  const txt = await ctl('log', '200');
+  openSheet(t('Daemon log'), `<pre class="log-box">${esc(txt || t('Log is empty.'))}</pre>`, [
+    { label: t('Clear log'), kind: 'secondary', onClick: async () => { await ctl('clearlog'); closeSheet(); toast(t('Log cleared')); } },
+    { label: t('Close') },
   ]);
   const b = $('#sheetBody'); b.scrollTop = b.scrollHeight;
 }
@@ -590,7 +702,7 @@ function wire() {
 
   $('#masterSwitch').addEventListener('change', async (e) => {
     const on = e.target.checked;
-    if (await setConf('ENABLED', on ? 1 : 0, on ? 'Focus Mode on' : 'Focus Mode paused, everything thawed')) setTimeout(poll, 900);
+    if (await setConf('ENABLED', on ? 1 : 0, on ? t('Focus Mode on') : t('Focus Mode paused, everything thawed'))) setTimeout(poll, 900);
     else e.target.checked = !on;
   });
 
@@ -598,12 +710,12 @@ function wire() {
   $('#actCache').addEventListener('click', (e) => runClean(e.currentTarget, 'cache'));
   $('#actFreeze').addEventListener('click', async () => {
     const r = await api('freeze-now');
-    toast(r && r.ok ? 'Freezing all background apps…' : (r && r.error) || 'Daemon is not responding');
+    toast(r && r.ok ? t('Freezing all background apps…') : t((r && r.error) || 'Daemon is not responding'));
     setTimeout(poll, 1200);
   });
   $('#actThaw').addEventListener('click', async () => {
     const r = await api('thaw-now');
-    toast(r && r.ok ? `Thawed. Freezing again after ${S.conf.GRACE || 8} seconds` : (r && r.error) || 'Daemon is not responding');
+    toast(r && r.ok ? t('Thawed. Freezing again after {0} seconds', S.conf.GRACE || 8) : t((r && r.error) || 'Daemon is not responding'));
     setTimeout(poll, 1200);
   });
 
@@ -613,29 +725,39 @@ function wire() {
     S.filter = c.dataset.f;
     $$('.chip').forEach((x) => { const on = x === c; x.classList.toggle('is-on', on); x.setAttribute('aria-pressed', on); });
     renderApps();
+    if (S.filter === 'sys') loadSys();
   });
   $('#appList').addEventListener('click', (e) => {
     const b = e.target.closest('.tbtn'); if (!b) return;
-    toggleApp(b.closest('.app').dataset.p, b.dataset.act, b);
+    const p = b.closest('.app').dataset.p;
+    if (b.dataset.act === 'sys') toggleSys(p); else toggleApp(p, b.dataset.act, b);
   });
   $('#suggestBtn').addEventListener('click', suggestSheet);
 
   $('#themeSeg').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (b) setTheme(b.dataset.v);
   });
+  $('#langSeg').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (b) setLang(b.dataset.v);
+  });
+  $('#btnBackup').addEventListener('click', doBackup);
+  $('#btnRestore').addEventListener('click', askRestore);
+  $('#tileRow').hidden = !IS_APP;
+  $('#tileFocus').addEventListener('click', () => addTile('focus'));
+  $('#tileBoost').addEventListener('click', () => addTile('boost'));
   const stay = $('#stayWebui');
   stay.closest('.row').hidden = !HAS_KSU;
   try { stay.checked = localStorage.getItem('ry_stay_webui') === '1'; } catch { /* ignore */ }
   stay.addEventListener('change', () => {
     try { localStorage.setItem('ry_stay_webui', stay.checked ? '1' : '0'); } catch { /* ignore */ }
-    toast(stay.checked ? 'Staying in this WebUI' : 'The Ry Optimizer app will open automatically');
+    toast(stay.checked ? t('Staying in this WebUI') : t('The Ry Optimizer app will open automatically'));
   });
   $$('.seg[data-key]').forEach((seg) => {
     seg.addEventListener('click', async (e) => {
       const b = e.target.closest('button'); if (!b || b.disabled) return;
       const prev = $('[aria-checked="true"]', seg);
       $$('button', seg).forEach((x) => x.setAttribute('aria-checked', x === b));
-      if (!(await setConf(seg.dataset.key, b.dataset.v, 'Setting saved')) && prev) {
+      if (!(await setConf(seg.dataset.key, b.dataset.v, t('Setting saved'))) && prev) {
         $$('button', seg).forEach((x) => x.setAttribute('aria-checked', x === prev));
       }
     });
@@ -649,11 +771,11 @@ function wire() {
     });
   });
   $$('input[type="checkbox"][data-key]').forEach((i) => i.addEventListener('change', async () => {
-    if (!(await setConf(i.dataset.key, i.checked ? 1 : 0, 'Setting saved'))) i.checked = !i.checked;
+    if (!(await setConf(i.dataset.key, i.checked ? 1 : 0, t('Setting saved')))) i.checked = !i.checked;
   }));
   $$('input[type="range"][data-key]').forEach((i) => {
     i.addEventListener('input', () => rangeUI(i));
-    i.addEventListener('change', () => setConf(i.dataset.key, i.value, 'Setting saved'));
+    i.addEventListener('change', () => setConf(i.dataset.key, i.value, t('Setting saved')));
   });
 
   $('#btnStart').addEventListener('click', () => startDaemon(false));
@@ -661,17 +783,17 @@ function wire() {
     const b = e.currentTarget;
     if (b.classList.contains('is-busy')) return;
     b.classList.add('is-busy');
-    toast('Restarting daemon…');
+    toast(t('Restarting daemon…'));
     const r = await api('restart');
     b.classList.remove('is-busy');
-    toast(r && r.ok ? 'Daemon is running again' : (r && r.error) || 'Restart failed, check the log');
+    toast(r && r.ok ? t('Daemon is running again') : t((r && r.error) || 'Restart failed, check the log'));
     poll();
   });
   $('#btnLog').addEventListener('click', showLog);
-  $('#btnStop').addEventListener('click', () => openSheet('Stop the daemon?',
-    '<p style="margin:0">All apps are thawed, and the game profile and kernel tweaks are restored to their original values. The daemon starts again after a reboot, or when you tap Restart daemon.</p>',
-    [{ label: 'Cancel', kind: 'secondary' }, {
-      label: 'Stop', danger: true, onClick: async () => { closeSheet(); toast('Stopping…'); await api('stop'); toast('Daemon stopped'); poll(); },
+  $('#btnStop').addEventListener('click', () => openSheet(t('Stop the daemon?'),
+    `<p style="margin:0">${t('All apps are thawed, and the game profile and kernel tweaks are restored to their original values. The daemon starts again after a reboot, or when you tap Restart daemon.')}</p>`,
+    [{ label: t('Cancel'), kind: 'secondary' }, {
+      label: t('Stop'), danger: true, onClick: async () => { closeSheet(); toast(t('Stopping…')); await api('stop'); toast(t('Daemon stopped')); poll(); },
     }]));
 
   $('#sheetClose').addEventListener('click', closeSheet);
@@ -683,7 +805,9 @@ function wire() {
 }
 
 async function init() {
+  translatePage();
   applyTheme(themePref());
+  $$('#langSeg button').forEach((b) => b.setAttribute('aria-checked', b.dataset.v === LANG));
   $$('#themeSeg button').forEach((b) => b.setAttribute('aria-checked', b.dataset.v === themePref()));
   if (await redirectToApp()) return;
   buildTicks();
@@ -694,6 +818,7 @@ async function init() {
   await loadApps(true);
   await poll();
   setTimeout(poll, 600);
+  detectGames();
   // Home refreshes every 3 s, Monitor every 2 s (charts); nothing runs while hidden
   setInterval(() => { S.tick++; if (S.tick % (S.page === 'mon' ? 2 : 3) === 0) poll(); }, 1000);
   if (['apps', 'mon', 'set'].includes(start)) go(start);
@@ -701,13 +826,14 @@ async function init() {
 
 /* ---------------- Demo data (browser without root) ---------------- */
 const Mock = (() => {
-  const conf = { ENABLED: '1', FREEZE_MODE: 'always', FREEZE_METHOD: 'auto', GRACE: '8', TICK: '4', PROTECT_MEDIA: '1', PROTECT_FGS: '0', THAW_INTERVAL: '0', GAME_PROFILE: 'balanced', GAME_BOOST_RAM: '1', KERNEL_TWEAK: '1', AUTO_RAM: '1', RAM_THRESHOLD: '15', AUTO_CACHE_HOURS: '12' };
+  const conf = { ENABLED: '1', FREEZE_MODE: 'always', FREEZE_METHOD: 'auto', GRACE: '8', TICK: '4', PROTECT_MEDIA: '1', PROTECT_FGS: '0', THAW_INTERVAL: '0', GAME_PROFILE: 'balanced', GAME_BOOST_RAM: '1', KERNEL_TWEAK: '1', AUTO_RAM: '1', RAM_THRESHOLD: '15', AUTO_CACHE_HOURS: '12', THERMAL_LIMIT: '43', AUTO_GAME: '1' };
   const pk = ['com.whatsapp', 'com.instagram.android', 'com.facebook.katana', 'com.discord', 'org.telegram.messenger', 'com.zhiliaoapp.musically',
     'com.spotify.music', 'com.mobile.legends', 'com.dts.freefireth', 'com.tencent.ig', 'com.shopee.id', 'com.tokopedia.tkpd', 'com.gojek.app',
     'com.grabtaxi.passenger', 'id.dana', 'com.netflix.mediaclient', 'com.termux', 'com.miHoYo.GenshinImpact', 'com.twitter.android',
     'com.canva.editor', 'com.duolingo', 'com.bca', 'id.co.bri.brimo', 'com.mi.android.globalFileexplorer', 'com.roblox.client', 'com.truecaller'];
   const wl = new Set(['com.termux']), games = new Set(['com.mobile.legends', 'com.dts.freefireth', 'com.tencent.ig', 'com.miHoYo.GenshinImpact', 'com.roblox.client']);
   const running = new Set(pk.filter((_, i) => i % 3 !== 2));
+  const sys = [['com.google.android.youtube', 1, 0], ['com.android.chrome', 0, 0], ['com.google.android.apps.maps', 0, 0], ['com.google.android.apps.photos', 0, 1]];
   let frozen = new Set(['com.instagram.android', 'com.facebook.katana', 'com.zhiliaoapp.musically', 'com.shopee.id', 'com.tokopedia.tkpd', 'com.gojek.app', 'com.netflix.mediaclient', 'com.canva.editor', 'com.duolingo']);
   let stat = [180000, 2000, 90000, 900000, 3000, 0, 1200, 0], avail = 3400000, temp = 41000, tot = { ram: 1824000, cache: 3120000 }, t = 0;
   const visible = ['com.whatsapp'];
@@ -718,12 +844,16 @@ const Mock = (() => {
       switch (c) {
         case 'conf': return JSON.stringify(conf);
         case 'set': conf[r[0]] = r[1]; return ok;
-        case 'info': return JSON.stringify({ model: 'Demo Phone', brand: 'Browser', android: '14', sdk: 34, kernel: '5.15.123-android14-ry', soc: 'SM8550', root: 'KernelSU Next', version: 'v1.0.0', maxfreq: [2016000, 2016000, 2016000, 2803000, 2803000, 2803000, 2803000, 3187000], support: { am: 1, cgroup: 1 } });
+        case 'info': return JSON.stringify({ model: 'Demo Phone', brand: 'Browser', android: '14', sdk: 34, kernel: '5.15.123-android14-ry', soc: 'SM8550', root: 'KernelSU Next', version: 'v1.2.0', maxfreq: [2016000, 2016000, 2016000, 2803000, 2803000, 2803000, 2803000, 3187000], support: { am: 1, cgroup: 1 } });
         case 'apps': return JSON.stringify(pk.map((p) => ({ p, w: +wl.has(p), g: +games.has(p), f: +frozen.has(p), r: +running.has(p), s: 0 })));
         case 'wl-add': r.forEach((p) => { wl.add(p); frozen.delete(p); }); return ok;
         case 'wl-del': r.forEach((p) => wl.delete(p)); return ok;
         case 'game-add': r.forEach((p) => games.add(p)); return ok;
         case 'game-del': r.forEach((p) => games.delete(p)); return ok;
+        case 'sysapps': return JSON.stringify(sys.map(([p, z, s]) => ({ p, z, f: z, r: 1, s })));
+        case 'sys-add': case 'sys-del': sys.forEach((x) => { if (r.includes(x[0])) x[1] = +(c === 'sys-add'); }); return ok;
+        case 'backup': return '{"ok":true,"file":"Download/RyOptimizer-backup.txt","items":41}';
+        case 'restore': return '{"ok":true,"items":41,"skipped":0}';
         case 'freeze-now': running.forEach((p) => { if (!wl.has(p) && !visible.includes(p)) frozen.add(p); }); return ok;
         case 'thaw-now': frozen = new Set(); return ok;
         case 'ram': { const f = 600000 + Math.random() * 500000; avail += f; tot.ram += f; return JSON.stringify({ ok: true, type: 'ram', ram: { before: avail - f, after: avail, freed: Math.round(f), killed: 11 } }); }

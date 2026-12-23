@@ -1,0 +1,2 @@
+#!/bin/sh
+sed -n "s/^$3=//p" "$F/settings" 2>/dev/null
