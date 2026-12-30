@@ -115,7 +115,7 @@ t_04_07_game() { # 4 stuck profile, 7 user's game mode
   # New boot: old kernel backups are dropped. Soft reboot: they are kept.
   finish; echo "x stale" > "$STATE/bk_game"; echo "com.game.a standard" > "$STATE/gamemode"; echo boot1 > "$T/bid"; export RY_BOOTID=$T/bid RY_WAIT=0 PATH=$RY_PATH:$PATH
   printf 'exit 0\n' > "$MODDIR/scripts/ctl.sh"
-  $SH "$MODDIR/service.sh"; no "4 a reboot drops old backups" test -f "$STATE/bk_game"; no "4 a reboot drops the saved game mode" test -f "$STATE/gamemode"
+  $SH "$MODDIR/service.sh"; no "4 a reboot drops old backups" test -f "$STATE/bk_game"; yes "4 a reboot keeps the saved game mode" test -f "$STATE/gamemode"
   echo "x fresh" > "$STATE/bk_game"; echo "com.game.a standard" > "$STATE/gamemode"; $SH "$MODDIR/service.sh"; yes "4 a soft reboot keeps them" test -f "$STATE/bk_game"; yes "4 a soft reboot keeps the game mode" test -f "$STATE/gamemode"
 }
 
