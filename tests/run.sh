@@ -125,6 +125,7 @@ t_24_recovery() { # stale kernel backup, stale game marker, kernel tweak turned 
   mkdir -p "$STATE"; echo 80 > "$U"; echo 40 > "$U"; echo "$U 80" > "$STATE/bk_kernel"
   launch
   is "24 turning kernel tweaks off restores the old backup on start" "$(cat "$U")" 80
+  rm -f "$STATE/bk_kernel"; echo 80 > "$U"
   show com.game.a; until_ok "24 game marker is written" 15 grep -qx com.game.a "$STATE/game"
   kill -9 "$(dpid)"; show com.launcher; : > "$RY_DATA/ryopt.log"; launch
   no "24 a stale game marker is cleared after a crash" test -e "$STATE/game"
