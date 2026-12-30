@@ -250,6 +250,9 @@ t_22_robust() { # one daemon at a time, files damaged by a forced power-off
   is "22 nothing but the description differs" "$(diff <(grep -v ^desc "$T/prop") <(grep -v ^desc "$MODDIR/module.prop"))" ""
   yes "22 blank settings are back at the defaults" grep -qx ENABLED=1 "$RY_DATA/config.conf"
   is "22 the readable part of a list is kept" "$(tr '\n' ' ' < "$RY_DATA/whitelist.txt")" "com.chat com.bank "
+  local p pids=""; for i in 1 2 3 4 5 6 7 8; do ctl sysapps >/dev/null 2>>"$T/race.err" & pids="$pids $!"; done
+  for p in $pids; do wait "$p"; done
+  no "22 parallel app checks do not clash" test -s "$T/race.err"
 }
 
 t_23_really_frozen() { # a ROM that says "Freezing process" but does not (ColorOS 17)

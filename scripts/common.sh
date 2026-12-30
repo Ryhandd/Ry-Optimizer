@@ -214,8 +214,9 @@ _pkg_uid() {
 # System apps that may be offered for freezing: they have a launcher icon, their own
 # app uid (not shared), and are not something the phone itself depends on.
 sys_eligible() {
+  _icon=$RUN/sys.icon.$$
   cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER 2>/dev/null |
-    sed -n 's/^ *\([A-Za-z0-9_.]*\)\/.*/\1/p' | sort -u > "$RUN/sys.icon"
+    sed -n 's/^ *\([A-Za-z0-9_.]*\)\/.*/\1/p' | sort -u > "$_icon"
   cmd package list packages -s -U 2>/dev/null | _pkg_uid | $AWK '
     FILENAME == ARGV[1] { icon[$1] = 1; next }
     { n++; p[n] = $1; u[n] = $2; cnt[$2]++ }
@@ -223,8 +224,8 @@ sys_eligible() {
       deny = "(^android$|systemui|settings|launcher|clock|alarm|dialer|incall|telecom|telephony|phone|contacts|messag|mms|emergency|sos|inputmethod|keyboard|webview|trichrome|permission|packageinstaller|vending|market|provider|bluetooth|nfc|wallet|safecenter|securitycenter|android\\.gms|android\\.gsf|^com\\.android\\.(server|shell|se|stk))"
       for (i = 1; i <= n; i++)
         if ((p[i] in icon) && u[i] >= 10000 && cnt[u[i]] == 1 && tolower(p[i]) !~ deny) print p[i], u[i]
-    }' "$RUN/sys.icon" -
-  rm -f "$RUN/sys.icon"
+    }' "$_icon" -
+  rm -f "$_icon"
 }
 
 # Apps that can be frozen, "package uid": user apps + system apps the user opted in
