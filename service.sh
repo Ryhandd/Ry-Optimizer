@@ -15,7 +15,7 @@ mkdir -p "$STATE"
 b=$(cat "${RY_BOOTID:-/proc/sys/kernel/random/boot_id}" 2>/dev/null)
 if [ -z "$b" ] || [ "$b" != "$(cat "$STATE/boot_id" 2>/dev/null)" ]; then
   for f in daemon.pid watchdog.pid ticker.pid logcat.pid bridge.pid clean.lock ev.fifo stopped game \
-           bk_game bk_kernel fixedperf frozen vis focus ps act seen seen.new prot media launcher; do
+           bk_game bk_kernel fixedperf gamemode frozen vis focus ps act seen seen.new prot media launcher; do
     rm -f "$STATE/$f"
   done
   rm -f "$STATE"/bridge.[0-9]*

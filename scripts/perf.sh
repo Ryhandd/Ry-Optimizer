@@ -160,7 +160,7 @@ game_off() {
 
 # The daemon was killed during a game: put everything back
 game_recover() {
-  [ -f "$BK_GAME" ] || [ -f "$STATE/fixedperf" ] || [ -f "$STATE/gamemode" ] || return 0
+  [ -f "$BK_GAME" ] || [ -f "$STATE/fixedperf" ] || [ -f "$STATE/gamemode" ] || [ -f "$STATE/game" ] || return 0
   game_undo
   game_mode_off
   rm -f "$STATE/game"
