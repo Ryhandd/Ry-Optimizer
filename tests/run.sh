@@ -192,7 +192,7 @@ t_12_13_light() { # 12 slower while the screen is off, 13 hot files in RAM
   sleep $((2 * SLOW)); is "12 the same daemon is still running" "$(dpid) $(kill -0 "$pid0" 2>/dev/null && echo alive)" "$pid0 alive"
   local f l=""; for f in vis focus ps act seen media prot frozen launcher; do [ -e "$STATE/$f" ] && l="$l $f"; done
   is "13 nothing rewritten on every check is in /data" "$l" ""
-  yes "13 it is in the RAM folder" test -s "$RY_RUN/ps"
+  until_ok "13 it is in the RAM folder" 10 test -s "$RY_RUN/ps"
   ctl stop >/dev/null; is "12 stop thaws everything" "$(wc -c < "$RY_RUN/frozen" | tr -d ' ')" 0
 }
 
@@ -228,8 +228,7 @@ t_17_backup() { # 17 backup & restore, checked settings
 
 t_19_system() { # 19 opt-in system apps
   is "19 only safe apps with an icon are offered" "$(ctl sysapps | grep -o '"p":"[^"]*"' | tr '\n' ' ')" '"p":"com.video" '
-  launch; sleep $((5 * SLOW))
-  yes "19 user apps are frozen" frozen com.shop
+  launch; until_ok "19 user apps are frozen" 15 frozen com.shop
   no "19 system apps are not, by default" frozen com.video
   yes "19 a critical app is refused" grep -q '"ok":false' <<< "$(ctl sys-add com.android.settings)"
   echo com.android.settings >> "$RY_DATA/sysapps.txt"; ctl sys-add com.video >/dev/null
