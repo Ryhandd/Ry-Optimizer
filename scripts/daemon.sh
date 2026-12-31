@@ -105,7 +105,11 @@ apply_conf() {
   OLD_METHOD=$FREEZE_METHOD
   load_conf
   [ "$OLD_METHOD" != "$FREEZE_METHOD" ] && { thaw_all; detect_method; log "Freeze method: $METHOD"; }
-  if [ "$KERNEL_TWEAK" = 1 ]; then kernel_apply; elif [ "$KERN_ON" = 1 ]; then
+  if [ "$KERNEL_TWEAK" = 1 ]; then
+    # During a game: restore the original values first, so they are not backed up as the tweak's
+    [ "$KERN_ON" = 0 ] && [ -n "$EFF" ] && game_undo
+    kernel_apply
+  elif [ "$KERN_ON" = 1 ]; then
     # During a game: undo the game values first, or they would be restored on top later
     [ -n "$EFF" ] && game_undo
     kernel_restore
@@ -121,7 +125,7 @@ refresh_pkgs force
 refresh_prot
 refresh_media
 game_recover   # a killed daemon may have left the game profile on
-[ "$KERNEL_TWEAK" = 1 ] && kernel_apply
+if [ "$KERNEL_TWEAK" = 1 ]; then kernel_apply; else kernel_restore; fi
 thaw_hard
 log "Daemon started (pid $$, method $METHOD, mode $FREEZE_MODE)"
 

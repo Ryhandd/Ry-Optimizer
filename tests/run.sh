@@ -81,7 +81,7 @@ t_01_10_cache() { # 1 symlinks, 10 protected apps & files/.cache, 14 drop_caches
 
 t_03_uninstall() { # 3 the app is removed with the module
   export RY_SVC=$T/service.d RY_MODS=$T/adb RY_WAIT=0; local C=$RY_SVC/ry_optimizer_cleanup.sh
-  echo > "$F/booted"; $SH "$MODDIR/uninstall.sh"
+  echo > "$F/booted"; PATH=$RY_PATH:$PATH $SH "$MODDIR/uninstall.sh"
   yes "3 early boot: cleanup script is left behind" test -x "$C"
   no "3 early boot: pm is not called" grep -q "pm uninstall" "$F/calls"
   no "3 module data is removed" test -d "$RY_DATA"
@@ -113,10 +113,27 @@ t_04_07_game() { # 4 stuck profile, 7 user's game mode
   show com.launcher; until_ok "4 leaving the game restores it" 30 grep -q schedutil "$GOV"
   until_ok "7 leaving the game restores the mode" 10 bash -c "tail -n 1 '$F/gamemodes' | grep -q 'com.game.a battery'"
   # New boot: old kernel backups are dropped. Soft reboot: they are kept.
-  finish; echo "x stale" > "$STATE/bk_game"; echo boot1 > "$T/bid"; export RY_BOOTID=$T/bid RY_WAIT=0 PATH=$RY_PATH:$PATH
+  finish; echo "x stale" > "$STATE/bk_game"; echo "com.game.a standard" > "$STATE/gamemode"; echo boot1 > "$T/bid"; export RY_BOOTID=$T/bid RY_WAIT=0 PATH=$RY_PATH:$PATH
   printf 'exit 0\n' > "$MODDIR/scripts/ctl.sh"
-  $SH "$MODDIR/service.sh"; no "4 a reboot drops old backups" test -f "$STATE/bk_game"
-  echo "x fresh" > "$STATE/bk_game"; $SH "$MODDIR/service.sh"; yes "4 a soft reboot keeps them" test -f "$STATE/bk_game"
+  $SH "$MODDIR/service.sh"; no "4 a reboot drops old backups" test -f "$STATE/bk_game"; yes "4 a reboot keeps the saved game mode" test -f "$STATE/gamemode"
+  echo "x fresh" > "$STATE/bk_game"; echo "com.game.a standard" > "$STATE/gamemode"; $SH "$MODDIR/service.sh"; yes "4 a soft reboot keeps them" test -f "$STATE/bk_game"; yes "4 a soft reboot keeps the game mode" test -f "$STATE/gamemode"
+}
+
+t_24_recovery() { # stale kernel backup, stale game marker, kernel tweak turned on during a game
+  local U=$RY_ROOT/dev/cpuctl/background/cpu.uclamp.max
+  sed -i 's/^KERNEL_TWEAK=.*/KERNEL_TWEAK=0/; s/^GAME_PROFILE=.*/GAME_PROFILE=off/' "$RY_DATA/config.conf"
+  mkdir -p "$STATE"; echo 80 > "$U"; echo 40 > "$U"; echo "$U 80" > "$STATE/bk_kernel"
+  launch
+  is "24 turning kernel tweaks off restores the old backup on start" "$(cat "$U")" 80
+  rm -f "$STATE/bk_kernel"; echo 80 > "$U"
+  show com.game.a; until_ok "24 game marker is written" 15 grep -qx com.game.a "$STATE/game"
+  kill -9 "$(dpid)"; show com.launcher; : > "$RY_DATA/ryopt.log"; launch
+  no "24 a stale game marker is cleared after a crash" test -e "$STATE/game"
+  ctl set GAME_PROFILE max >/dev/null; until_ok "24 max profile is saved" 10 test ! -e "$STATE/reload"
+  show com.game.a; until_ok "24 max applies without kernel tweaks" 30 grep -q performance "$GOV"
+  ctl set KERNEL_TWEAK 1 >/dev/null; until_ok "24 kernel tweaks are switched on" 10 test -s "$STATE/bk_kernel"
+  show com.launcher; until_ok "24 leaving the game finishes" 15 test ! -e "$STATE/game"
+  ctl stop >/dev/null; is "24 original value survives a game with tweaks turned on" "$(cat "$U")" 80
 }
 
 t_08_protect() { # 8 automatic protection
@@ -175,7 +192,7 @@ t_12_13_light() { # 12 slower while the screen is off, 13 hot files in RAM
   sleep $((2 * SLOW)); is "12 the same daemon is still running" "$(dpid) $(kill -0 "$pid0" 2>/dev/null && echo alive)" "$pid0 alive"
   local f l=""; for f in vis focus ps act seen media prot frozen launcher; do [ -e "$STATE/$f" ] && l="$l $f"; done
   is "13 nothing rewritten on every check is in /data" "$l" ""
-  yes "13 it is in the RAM folder" test -s "$RY_RUN/ps"
+  until_ok "13 it is in the RAM folder" 10 test -s "$RY_RUN/ps"
   ctl stop >/dev/null; is "12 stop thaws everything" "$(wc -c < "$RY_RUN/frozen" | tr -d ' ')" 0
 }
 
@@ -211,8 +228,7 @@ t_17_backup() { # 17 backup & restore, checked settings
 
 t_19_system() { # 19 opt-in system apps
   is "19 only safe apps with an icon are offered" "$(ctl sysapps | grep -o '"p":"[^"]*"' | tr '\n' ' ')" '"p":"com.video" '
-  launch; sleep $((5 * SLOW))
-  yes "19 user apps are frozen" frozen com.shop
+  launch; until_ok "19 user apps are frozen" 15 frozen com.shop
   no "19 system apps are not, by default" frozen com.video
   yes "19 a critical app is refused" grep -q '"ok":false' <<< "$(ctl sys-add com.android.settings)"
   echo com.android.settings >> "$RY_DATA/sysapps.txt"; ctl sys-add com.video >/dev/null
@@ -233,6 +249,9 @@ t_22_robust() { # one daemon at a time, files damaged by a forced power-off
   is "22 nothing but the description differs" "$(diff <(grep -v ^desc "$T/prop") <(grep -v ^desc "$MODDIR/module.prop"))" ""
   yes "22 blank settings are back at the defaults" grep -qx ENABLED=1 "$RY_DATA/config.conf"
   is "22 the readable part of a list is kept" "$(tr '\n' ' ' < "$RY_DATA/whitelist.txt")" "com.chat com.bank "
+  local p pids=""; for i in 1 2 3 4 5 6 7 8; do ctl sysapps >/dev/null 2>>"$T/race.err" & pids="$pids $!"; done
+  for p in $pids; do wait "$p"; done
+  no "22 parallel app checks do not clash" test -s "$T/race.err"
 }
 
 t_23_really_frozen() { # a ROM that says "Freezing process" but does not (ColorOS 17)
