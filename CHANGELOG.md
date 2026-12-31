@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.2.1
+
+A stability update, contributed by [@iamnotagodbutyukz-spec](https://github.com/iamnotagodbutyukz-spec) in [#1](https://github.com/Ryhandd/Ry-Optimizer/pull/1). Thank you!
+
+### Fixed
+- If the daemon was killed and the kernel tweaks were turned off before it came back, the original kernel values were not restored.
+- Turning the kernel tweaks on during a game saved the game's values as the phone's originals, so the wrong values came back later.
+- After a crash, a game could stay marked as running.
+- Checking system apps several times at once could fail.
+
 ## v1.2.0
 
 ### New

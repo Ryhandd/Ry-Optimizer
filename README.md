@@ -243,6 +243,15 @@ Ry-Optimizer/
 - **Tests:** `bash tests/run.sh` (no phone needed), `node tests/check_i18n.js`, `python tests/check_apk.py`. They also run on every push and before every release.
 - **Release:** bump `version` / `versionCode` in `module.prop` and `update.json`, add a `## vX.Y.Z` entry to `CHANGELOG.md`, commit, rebuild the app, then push a matching tag (`git tag vX.Y.Z && git push origin main --tags`). GitHub Actions builds the ZIP and publishes the release.
 
+## 🤝 Contributors
+
+| Contributor | Contribution |
+|---|---|
+| [@Ryhandd](https://github.com/Ryhandd) | Creator and maintainer |
+| [@iamnotagodbutyukz-spec](https://github.com/iamnotagodbutyukz-spec) | Safer recovery of kernel and game values after a crash, plus tests ([#1](https://github.com/Ryhandd/Ry-Optimizer/pull/1)) |
+
+Found a bug or have an improvement? Open an [issue](https://github.com/Ryhandd/Ry-Optimizer/issues) or a [pull request](https://github.com/Ryhandd/Ry-Optimizer/pulls).
+
 ---
 
 <div align="center">
